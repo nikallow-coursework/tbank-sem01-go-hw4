@@ -1,0 +1,136 @@
+package render
+
+import (
+	"math"
+	"moodcover/internal/flame"
+	"slices"
+	"testing"
+)
+
+type sequenceRandom struct {
+	values []float64
+	draws  int
+}
+
+func (r *sequenceRandom) Float64() float64 {
+	value := r.values[r.draws]
+	r.draws++
+
+	return value
+}
+
+func TestRandomState(t *testing.T) {
+	tests := []struct {
+		name   string
+		values []float64
+		point  flame.Point
+		color  float64
+	}{
+		{
+			name:   "coordinate and color order",
+			values: []float64{0.25, 0.75, 0.125},
+			point:  flame.Point{X: -0.5, Y: 0.5},
+			color:  0.125,
+		},
+		{
+			name:   "coordinate and color bounds",
+			values: []float64{0, math.Nextafter(1, 0), 0},
+			point:  flame.Point{X: -1, Y: 1 - 0x1p-52},
+			color:  0,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rng := &sequenceRandom{values: tt.values}
+
+			point, color := randomState(rng)
+
+			if point != tt.point || color != tt.color {
+				t.Errorf("randomState() = (%+v, %g), want (%+v, %g)", point, color, tt.point, tt.color)
+			}
+			if rng.draws != 3 {
+				t.Errorf("RNG draws = %d, want 3", rng.draws)
+			}
+		})
+	}
+}
+
+func TestRunChaos(t *testing.T) {
+	tests := []struct {
+		name            string
+		attempts        int64
+		transformations []TransformationSpec
+		draws           []float64
+		index           int
+		want            cell
+	}{
+		{
+			name:     "first attempt contributes a hit",
+			attempts: 1,
+			draws:    []float64{0.25, 0.75, 0.25, 0},
+			index:    5,
+			want:     cell{hits: 1, red: 0.625, blue: 0.375},
+		},
+		{
+			name:     "color history contributes to successive hits",
+			attempts: 2,
+			draws:    []float64{0.25, 0.75, 0.25, 0, 0},
+			index:    5,
+			want:     cell{hits: 2, red: 1.1875, blue: 0.8125},
+		},
+		{
+			name:     "invalid transformation resets point and color",
+			attempts: 2,
+			transformations: []TransformationSpec{
+				{Name: "spherical", Weight: 1},
+				{Name: "linear", Weight: 1, Affine: flame.Affine{A: 1, E: 1}},
+			},
+			draws: []float64{0.5, 0.5, 0.25, 0, 0.25, 0.75, 0.5, 0.75},
+			index: 5,
+			want:  cell{hits: 1, red: 0.25, blue: 0.75},
+		},
+		{
+			name:     "off-screen result preserves point and color",
+			attempts: 2,
+			transformations: []TransformationSpec{
+				{Name: "linear", Weight: 1, Affine: flame.Affine{A: 1, C: 2, E: 1}},
+				{Name: "linear", Weight: 1, Affine: flame.Affine{A: 1, C: -2, E: 1}},
+			},
+			draws: []float64{0.5, 0.5, 0.25, 0, 0.75},
+			index: 10,
+			want:  cell{hits: 1, red: 0.4375, blue: 0.5625},
+		},
+		{
+			name:     "all invalid attempts leave the histogram empty",
+			attempts: 2,
+			transformations: []TransformationSpec{
+				{Name: "spherical", Weight: 1},
+			},
+			draws: []float64{0.5, 0.5, 0.25, 0, 0.25, 0.75, 0.5, 0, 0.75, 0.25, 0.125},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := validConfig()
+			cfg.Iterations = tt.attempts
+			if tt.transformations != nil {
+				cfg.Transformations = tt.transformations
+			}
+			p := requirePrepared(t, cfg)
+			rng := &sequenceRandom{values: tt.draws}
+			want := make(histogram, 16)
+			want[tt.index] = tt.want
+
+			got := runChaos(cfg.Iterations, p, rng)
+
+			if !slices.Equal(got, want) {
+				t.Errorf("runChaos() = %+v, want %+v", got, want)
+			}
+			if rng.draws != len(tt.draws) {
+				t.Errorf("RNG draws = %d, want %d", rng.draws, len(tt.draws))
+			}
+		})
+	}
+}

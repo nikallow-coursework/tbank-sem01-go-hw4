@@ -30,8 +30,8 @@ func newViewport(w, h int, extent float64) (viewport, error) {
 	// Compute aspect ratios before scaling to avoid intermediate overflow.
 	ax := extent * (float64(w) / shortest)
 	ay := extent * (float64(h) / shortest)
-	if ax <= 0 || ay <= 0 || math.IsInf(ax, 0) || math.IsInf(ay, 0) {
-		return viewport{}, errors.New("viewport half-width and half-height must be finite and positive")
+	if math.IsInf(ax, 0) || math.IsInf(ay, 0) {
+		return viewport{}, errors.New("viewport half-width or half-height overflows float64")
 	}
 
 	return viewport{width: w, height: h, ax: ax, ay: ay}, nil
@@ -51,15 +51,11 @@ func (v viewport) index(p flame.Point) (int, bool) {
 	pixelY := (1 - p.Y/v.ay) * 0.5 * height
 
 	// Reject rounded coordinates before converting them to integers.
-	if !(pixelX >= 0 && pixelX < width &&
-		pixelY >= 0 && pixelY < height) {
+	if !(pixelX < width && pixelY < height) {
 		return 0, false
 	}
 
 	x, y := int(pixelX), int(pixelY)
-	if x < 0 || x >= v.width || y < 0 || y >= v.height {
-		return 0, false
-	}
 
 	return y*v.width + x, true
 }

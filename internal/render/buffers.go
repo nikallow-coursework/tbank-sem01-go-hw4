@@ -56,7 +56,7 @@ func checkBuffers(cfg Config) (pixels, active int, err error) {
 
 	// Worker result headers must fit in int but are not included in the payload budget.
 	const resultBytes = int(unsafe.Sizeof(histogram(nil)))
-	if active < 0 || active > math.MaxInt/resultBytes {
+	if active > math.MaxInt/resultBytes {
 		return 0, 0, errors.New("worker results size overflows int")
 	}
 

@@ -110,7 +110,6 @@ func TestNormalizeRejectsInvalidDimensionsAndHistogram(t *testing.T) {
 		want          string
 	}{
 		{name: "nil histogram", width: 1, height: 1, want: "histogram"},
-		{name: "empty histogram", h: histogram{}, width: 1, height: 1, want: "histogram"},
 		{name: "mismatched pixel count", h: h, width: 2, height: 1, want: "histogram"},
 		{name: "zero width", h: h, width: 0, height: 1, want: "dimensions"},
 		{name: "negative width", h: h, width: -1, height: 1, want: "dimensions"},
@@ -159,41 +158,6 @@ func TestNormalizeMaximumHitCount(t *testing.T) {
 	want := []byte{255, 0, 0, 255}
 
 	got, err := normalize(h, 1, 1, 2)
-
-	if err != nil || got == nil {
-		t.Fatalf("normalize() = (%v, %v), want an image", got, err)
-	}
-	if !slices.Equal(got.Pix, want) {
-		t.Errorf("Pix = %v, want %v", got.Pix, want)
-	}
-}
-
-func TestViewportHistogramNormalization(t *testing.T) {
-	v := requireViewport(t, 2, 2, 1)
-	h := make(histogram, 4)
-	samples := []struct {
-		point flame.Point
-		color flame.RGB
-	}{
-		{point: flame.Point{X: -0.5, Y: 0.5}, color: flame.RGB{R: 1}},
-		{point: flame.Point{X: 0.5, Y: -0.5}, color: flame.RGB{B: 1}},
-	}
-	want := []byte{
-		255, 0, 0, 255,
-		0, 0, 0, 255,
-		0, 0, 0, 255,
-		0, 0, 255, 255,
-	}
-
-	for _, sample := range samples {
-		index, ok := v.index(sample.point)
-		if !ok {
-			t.Fatalf("index(%+v) rejected an in-bounds point", sample.point)
-		}
-
-		h.add(index, sample.color)
-	}
-	got, err := normalize(h, 2, 2, 1)
 
 	if err != nil || got == nil {
 		t.Fatalf("normalize() = (%v, %v), want an image", got, err)

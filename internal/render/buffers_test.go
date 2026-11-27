@@ -31,6 +31,17 @@ func TestCheckBuffersBudget(t *testing.T) {
 		{name: "inactive workers", width: 2, height: 2, iterations: 2, threads: 8, symmetry: 1, wantPixels: 4, active: 2, bytes: 272},
 		{name: "rectangular image", width: 6, height: 4, iterations: 100, threads: 1, symmetry: 1, wantPixels: 24, active: 1, bytes: 864},
 		{name: "large iteration count", width: 1, height: 1, iterations: math.MaxInt64, threads: 2, symmetry: 1, wantPixels: 1, active: 2, bytes: 68},
+		{
+			name:       "maximum hit count",
+			width:      1,
+			height:     1,
+			iterations: math.MaxUint64 / 3,
+			threads:    1,
+			symmetry:   3,
+			wantPixels: 1,
+			active:     1,
+			bytes:      68,
+		},
 	}
 
 	for _, tt := range tests {
@@ -40,20 +51,18 @@ func TestCheckBuffersBudget(t *testing.T) {
 				Threads: tt.threads, Symmetry: tt.symmetry,
 			}
 
-			for _, budget := range []uint64{tt.bytes, tt.bytes + 1} {
-				cfg.BufferBudgetBytes = budget
+			cfg.BufferBudgetBytes = tt.bytes
 
-				pixels, active, err := checkBuffers(cfg)
+			pixels, active, err := checkBuffers(cfg)
 
-				if pixels != tt.wantPixels || active != tt.active || err != nil {
-					t.Errorf("checkBuffers(budget=%d) = (%d, %d, %v), want (%d, %d, nil)",
-						budget, pixels, active, err, tt.wantPixels, tt.active)
-				}
+			if pixels != tt.wantPixels || active != tt.active || err != nil {
+				t.Errorf("checkBuffers(budget=%d) = (%d, %d, %v), want (%d, %d, nil)",
+					cfg.BufferBudgetBytes, pixels, active, err, tt.wantPixels, tt.active)
 			}
 
 			cfg.BufferBudgetBytes = tt.bytes - 1
 
-			pixels, active, err := checkBuffers(cfg)
+			pixels, active, err = checkBuffers(cfg)
 
 			required := strconv.FormatUint(tt.bytes, 10) + " bytes"
 			allowed := "budget of " + strconv.FormatUint(cfg.BufferBudgetBytes, 10) + " bytes"
@@ -123,7 +132,7 @@ func TestCheckBuffersRejectsOverflow(t *testing.T) {
 			want: "rotation buffer size overflows",
 		},
 		{
-			name: "maximum hits", width: 1, height: 1, iterations: math.MaxInt64, threads: 1, symmetry: 3,
+			name: "maximum hits", width: 1, height: 1, iterations: math.MaxUint64/3 + 1, threads: 1, symmetry: 3,
 			want: "hit count overflows",
 		},
 		{

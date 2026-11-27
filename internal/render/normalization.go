@@ -51,7 +51,7 @@ func normalize(h histogram, w, hgt int, gamma float64) (*image.RGBA, error) {
 		brightness := 1.0
 		if c.hits != maxHits {
 			brightness = math.Log1p(hits) / maxDensity
-			if gamma != 1 && brightness < 1 {
+			if gamma != 1 {
 				brightness = math.Pow(brightness, inverseGamma)
 			}
 		}
