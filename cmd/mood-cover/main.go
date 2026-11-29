@@ -16,11 +16,27 @@ func main() {
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
-	generate, err := cli.ParseGenerate(args)
+	batchMode := len(args) > 0 && args[0] == "batch"
+	var (
+		batch    cli.BatchArgs
+		generate cli.GenerateArgs
+		err      error
+	)
+	if batchMode {
+		batch, err = cli.ParseBatch(args[1:])
+	} else {
+		generate, err = cli.ParseGenerate(args)
+	}
+
 	if errors.Is(err, flag.ErrHelp) {
-		_, _ = fmt.Fprintln(stdout, "Generate a fractal flame PNG. All flags are optional.\n"+
-			"Command-line flags override JSON settings, which override built-in defaults.")
-		cli.PrintGenerateHelp(stdout)
+		if batchMode {
+			cli.PrintBatchHelp(stdout)
+		} else {
+			_, _ = fmt.Fprintln(stdout, "Generate a fractal flame PNG. All flags are optional.\n"+
+				"Command-line flags override JSON settings, which override built-in defaults.\n"+
+				"Use mood-cover batch --help for batch image generation.")
+			cli.PrintGenerateHelp(stdout)
+		}
 
 		return 0
 	}
@@ -31,7 +47,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 
 	logger := slog.New(slog.NewTextHandler(stderr, nil))
-	if err := runGenerate(generate, logger); err != nil {
+	if batchMode {
+		err = runBatch(batch, logger)
+	} else {
+		err = runGenerate(generate, logger)
+	}
+	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "Error:", err)
 
 		return 1

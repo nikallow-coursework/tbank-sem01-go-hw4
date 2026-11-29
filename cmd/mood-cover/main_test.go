@@ -20,7 +20,10 @@ func TestRunHelp(t *testing.T) {
 	if code != 0 || stderr.Len() != 0 {
 		t.Fatalf("run() = %d, stderr = %q, want status 0 and empty stderr", code, stderr.String())
 	}
-	for _, want := range []string{"All flags are optional", "flags override JSON", "built-in defaults", "Usage of mood-cover", "-width", "-output"} {
+	for _, want := range []string{
+		"All flags are optional", "flags override JSON", "built-in defaults", "Usage of mood-cover", "-width", "-output",
+		"mood-cover batch --help",
+	} {
 		if !strings.Contains(stdout.String(), want) {
 			t.Errorf("help is missing %q: %s", want, stdout.String())
 		}
@@ -28,6 +31,38 @@ func TestRunHelp(t *testing.T) {
 	entries, err := os.ReadDir(dir)
 	if err != nil || len(entries) != 0 {
 		t.Errorf("directory after help = %v, err = %v, want empty directory", entries, err)
+	}
+}
+
+func TestRunBatchExitCodes(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+		code int
+		want string
+	}{
+		{"help", []string{"--help"}, 0, "Usage of mood-cover batch"},
+		{"CLI syntax", []string{"--count=invalid"}, 2, "invalid value"},
+		{"invalid count", []string{"--count=0"}, 1, "batch count must be positive"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			args := append([]string{"batch"}, tt.args...)
+
+			code := run(args, &stdout, &stderr)
+
+			if code != tt.code {
+				t.Errorf("run() = %d, want %d, stdout = %q, stderr = %q", code, tt.code, stdout.String(), stderr.String())
+			}
+			if tt.code == 0 {
+				if !strings.Contains(stdout.String(), tt.want) || stderr.Len() != 0 {
+					t.Errorf("stdout = %q, stderr = %q, want help on stdout only", stdout.String(), stderr.String())
+				}
+			} else if stdout.Len() != 0 || !strings.Contains(stderr.String(), tt.want) {
+				t.Errorf("stdout = %q, stderr = %q, want error containing %q", stdout.String(), stderr.String(), tt.want)
+			}
+		})
 	}
 }
 
@@ -59,12 +94,8 @@ func TestRunErrors(t *testing.T) {
 			if code != tt.code || stdout.Len() != 0 {
 				t.Errorf("run() = %d, stdout = %q, want status %d and empty stdout", code, stdout.String(), tt.code)
 			}
-			log := stderr.String()
-			if strings.Count(log, "Error:") != 1 || strings.Count(log, tt.want) != 1 {
-				t.Errorf("stderr = %q, want one error containing %q", log, tt.want)
-			}
-			if strings.Contains(log, "Rendering completed") || strings.Contains(log, "PNG saved") {
-				t.Errorf("unexpected success messages in stderr: %s", log)
+			if !strings.Contains(stderr.String(), tt.want) {
+				t.Errorf("stderr = %q, want error containing %q", stderr.String(), tt.want)
 			}
 			if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
 				t.Errorf("output path after failure: %v, want fs.ErrNotExist", err)

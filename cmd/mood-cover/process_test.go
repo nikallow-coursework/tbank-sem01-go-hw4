@@ -2,6 +2,7 @@ package main
 
 import (
 	"image"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
@@ -44,4 +45,25 @@ func TestBuiltCommand(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("batch generation", func(t *testing.T) {
+		dir := t.TempDir()
+		cmd := exec.CommandContext(t.Context(), binary, "batch", // #nosec G204 -- Runs the binary built above with test arguments.
+			"--count=2", "--width", "40", "--height", "24")
+		cmd.Dir = dir
+
+		output, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("mood-cover batch: %v\n%s", err, output)
+		}
+		results := filepath.Join(dir, "results")
+		entries, err := os.ReadDir(results)
+		if err != nil || len(entries) != 2 || entries[0].Name() != "cover-5.png" || entries[1].Name() != "cover-6.png" {
+			t.Fatalf("batch output = %v, err = %v, want cover-5.png and cover-6.png", entries, err)
+		}
+		img := decodeTestPNG(t, filepath.Join(results, "cover-5.png"))
+		if got, want := img.Bounds().Size(), image.Pt(40, 24); got != want {
+			t.Errorf("batch PNG size = %v, want %v", got, want)
+		}
+	})
 }
