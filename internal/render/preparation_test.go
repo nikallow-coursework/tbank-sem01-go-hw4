@@ -11,6 +11,7 @@ import (
 func TestPrepare(t *testing.T) {
 	cfg := validConfig()
 	cfg.Width, cfg.Height = 4, 2
+	cfg.Symmetry = 4
 	cfg.ViewportHalfExtent = 2
 	cfg.Transformations = []TransformationSpec{
 		{Name: "linear", Weight: 2, Affine: flame.Affine{A: 1, C: 1, E: 1}},
@@ -33,6 +34,9 @@ func TestPrepare(t *testing.T) {
 
 	if got.pixels != 8 || got.workers != 1 {
 		t.Errorf("prepared pixels, workers = (%d, %d), want (8, 1)", got.pixels, got.workers)
+	}
+	if len(got.rotations) != 3 {
+		t.Errorf("prepared %d rotations for symmetry 4, want 3", len(got.rotations))
 	}
 	if index, ok := got.viewport.index(flame.Point{X: -2, Y: 1}); index != 1 || !ok {
 		t.Errorf("prepared viewport mapped (-2, 1) to (%d, %t), want (1, true)", index, ok)
@@ -159,7 +163,7 @@ func TestPrepareRejectsInvalidConfig(t *testing.T) {
 			},
 			want: "only single-threaded rendering",
 		},
-		{name: "rotational symmetry", change: func(c *Config) { c.Symmetry = 2 }, want: "rotational symmetry is not supported"},
+		{name: "zero symmetry", change: func(c *Config) { c.Symmetry = 0 }, want: "symmetry must be positive"},
 	}
 
 	for _, tt := range tests {

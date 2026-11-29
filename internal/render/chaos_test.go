@@ -134,3 +134,93 @@ func TestRunChaos(t *testing.T) {
 		})
 	}
 }
+
+func TestRunChaosAccumulatesRotatedCopies(t *testing.T) {
+	tests := []struct {
+		name          string
+		width, height int
+		point         flame.Point
+		want          map[int]cell
+	}{
+		{
+			name:   "original and three copies share a color",
+			width:  4,
+			height: 4,
+			point:  flame.Point{X: 0.75, Y: 0.25},
+			want: map[int]cell{
+				1:  {hits: 1, red: 0.625, blue: 0.375},
+				7:  {hits: 1, red: 0.625, blue: 0.375},
+				8:  {hits: 1, red: 0.625, blue: 0.375},
+				14: {hits: 1, red: 0.625, blue: 0.375},
+			},
+		},
+		{
+			name:   "off-screen original has visible copies",
+			width:  4,
+			height: 2,
+			point:  flame.Point{Y: 1.5},
+			want: map[int]cell{
+				4: {hits: 1, red: 0.625, blue: 0.375},
+				7: {hits: 1, red: 0.625, blue: 0.375},
+			},
+		},
+		{
+			name:   "copies at the origin accumulate in one cell",
+			width:  4,
+			height: 4,
+			want:   map[int]cell{10: {hits: 4, red: 2.5, blue: 1.5}},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := validConfig()
+			cfg.Width, cfg.Height = tt.width, tt.height
+			cfg.Symmetry = 4
+			cfg.Iterations = 1
+			cfg.Transformations[0].Affine = flame.Affine{C: tt.point.X, F: tt.point.Y}
+			p := requirePrepared(t, cfg)
+			rng := &sequenceRandom{values: []float64{0.5, 0.5, 0.25, 0}}
+
+			want := make(histogram, tt.width*tt.height)
+			for i, c := range tt.want {
+				want[i] = c
+			}
+
+			got := runChaos(cfg.Iterations, p, rng)
+
+			if !slices.Equal(got, want) {
+				t.Errorf("runChaos() = %+v, want %+v", got, want)
+			}
+		})
+	}
+}
+
+func TestRunChaosSymmetryPreservesChain(t *testing.T) {
+	cfg := validConfig()
+	cfg.Symmetry = 2
+	cfg.Iterations = 2
+	cfg.Transformations = []TransformationSpec{
+		{Name: "linear", Weight: 1, Affine: flame.Affine{A: 1, C: 0.5, E: 1}},
+		{Name: "linear", Weight: 1, Affine: flame.Affine{A: 1, C: -0.5, E: 1}},
+	}
+	p := requirePrepared(t, cfg)
+	rng := &sequenceRandom{values: []float64{0.5625, 0.625, 0.25, 0, 0.75}}
+
+	// The second transform reverses the first, returning the chain to its initial point.
+	want := [16]cell{
+		6: {hits: 1, red: 0.4375, blue: 0.5625},
+		7: {hits: 1, red: 0.875, blue: 0.125},
+		8: {hits: 1, red: 0.875, blue: 0.125},
+		9: {hits: 1, red: 0.4375, blue: 0.5625},
+	}
+
+	got := runChaos(cfg.Iterations, p, rng)
+
+	if !slices.Equal(got, want[:]) {
+		t.Errorf("runChaos() = %+v, want %+v", got, want)
+	}
+	if rng.draws != len(rng.values) {
+		t.Errorf("RNG draws = %d, want %d", rng.draws, len(rng.values))
+	}
+}

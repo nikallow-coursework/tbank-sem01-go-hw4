@@ -18,6 +18,7 @@ type prepared struct {
 	transformations []preparedTransformation
 	palette         *flame.Palette
 	viewport        viewport
+	rotations       []rotation
 	pixels, workers int
 }
 
@@ -31,9 +32,7 @@ func prepare(cfg Config) (*prepared, error) {
 	if cfg.Threads != 1 {
 		return nil, errors.New("only single-threaded rendering is supported")
 	}
-	if cfg.Symmetry != 1 {
-		return nil, errors.New("rotational symmetry is not supported yet")
-	}
+
 	if cfg.Gamma <= 0 || math.IsNaN(cfg.Gamma) || math.IsInf(cfg.Gamma, 0) {
 		return nil, errors.New("gamma must be finite and positive")
 	}
@@ -57,6 +56,7 @@ func prepare(cfg Config) (*prepared, error) {
 		transformations: transformations,
 		palette:         palette,
 		viewport:        v,
+		rotations:       makeRotations(cfg.Symmetry),
 		pixels:          pixels,
 		workers:         workers,
 	}, nil
