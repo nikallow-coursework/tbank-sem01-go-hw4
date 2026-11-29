@@ -2,68 +2,40 @@
 package main
 
 import (
+	"errors"
+	"flag"
 	"fmt"
-	"moodcover/internal/flame"
-	"moodcover/internal/output"
-	"moodcover/internal/render"
+	"io"
+	"log/slog"
+	"moodcover/internal/cli"
 	"os"
 )
 
 func main() {
-	if err := run(); err != nil {
-		fmt.Fprintln(os.Stderr, "Error:", err)
-		os.Exit(1)
-	}
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 
-func run() error {
-	const outputPath = "result.png"
+func run(args []string, stdout, stderr io.Writer) int {
+	generate, err := cli.ParseGenerate(args)
+	if errors.Is(err, flag.ErrHelp) {
+		_, _ = fmt.Fprintln(stdout, "Generate a fractal flame PNG. All flags are optional.\n"+
+			"Command-line flags override JSON settings, which override built-in defaults.")
+		cli.PrintGenerateHelp(stdout)
 
-	cfg := render.Config{
-		Width:              1920,
-		Height:             1080,
-		Iterations:         2_000_000,
-		Threads:            1,
-		Seed:               5,
-		Gamma:              2.2,
-		Symmetry:           1,
-		ViewportHalfExtent: 1.25,
-		BufferBudgetBytes:  1 << 30,
-		Transformations: []render.TransformationSpec{
-			{
-				Name:   "linear",
-				Weight: 1,
-				Affine: flame.Affine{A: 0.5, C: -0.9, E: 0.5, F: -0.5},
-			},
-			{
-				Name:   "linear",
-				Weight: 1,
-				Affine: flame.Affine{A: 0.5, C: 0.9, E: 0.5, F: -0.5},
-			},
-			{
-				Name:   "sinusoidal",
-				Weight: 1,
-				Affine: flame.Affine{A: 0.5, E: 0.5, F: 0.8},
-			},
-		},
-		Palette: []flame.RGB{
-			{R: 0.20, G: 0.05, B: 0.45},
-			{R: 0.90, G: 0.22, B: 0.42},
-			{R: 1.00, G: 0.68, B: 0.22},
-			{R: 1.00, G: 0.93, B: 0.75},
-		},
+		return 0
 	}
-
-	img, err := render.Render(cfg)
 	if err != nil {
-		return fmt.Errorf("render: %w", err)
+		_, _ = fmt.Fprintln(stderr, "Error:", err)
+
+		return 2
 	}
 
-	if err := output.SavePNG(outputPath, img); err != nil {
-		return err
+	logger := slog.New(slog.NewTextHandler(stderr, nil))
+	if err := runGenerate(generate, logger); err != nil {
+		_, _ = fmt.Fprintln(stderr, "Error:", err)
+
+		return 1
 	}
 
-	fmt.Printf("Saved %s\n", outputPath)
-
-	return nil
+	return 0
 }
