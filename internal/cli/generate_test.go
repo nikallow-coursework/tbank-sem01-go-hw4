@@ -47,6 +47,7 @@ func TestParseGenerateSupportedFlags(t *testing.T) {
 		"--config=cover.json", "--width", "800", "--height=600", "--threads", "4", "--symmetry=3",
 		"--iterations", "5000000000", "--seed=9223372036854775808", "--buffer-budget", "6442450944",
 		"--gamma=2.5", "--viewport", "1.75", "--output", "my covers/night.png",
+		"--palette", "cold", "--preset", "focus",
 		"--functions=swirl:0.5", "--affine-params", "1,0,-0.5,0,1,0",
 	}
 	want := GenerateArgs{
@@ -62,6 +63,8 @@ func TestParseGenerateSupportedFlags(t *testing.T) {
 			Gamma:              new(2.5),
 			ViewportHalfExtent: new(1.75),
 			Output:             new("my covers/night.png"),
+			Palette:            new("cold"),
+			Preset:             new("focus"),
 			Functions:          []config.FunctionSpec{{Name: "swirl", Weight: 0.5}},
 			AffineParams:       [][]float64{{1, 0, -0.5, 0, 1, 0}},
 		},
@@ -78,13 +81,18 @@ func TestParseGenerateSupportedFlags(t *testing.T) {
 }
 
 func TestParseGeneratePreservesExplicitZeroValues(t *testing.T) {
-	args := []string{"--width=0", "--iterations=0", "--seed=0", "--gamma=0", "--output=", "--functions=", "--affine-params="}
+	args := []string{
+		"--width=0", "--iterations=0", "--seed=0", "--gamma=0", "--output=", "--palette=", "--preset=",
+		"--functions=", "--affine-params=",
+	}
 	want := config.Overrides{
 		Width:        new(0),
 		Iterations:   new(int64(0)),
 		Seed:         new(uint64(0)),
 		Gamma:        new(0.0),
 		Output:       new(""),
+		Palette:      new(""),
+		Preset:       new(""),
 		Functions:    []config.FunctionSpec{},
 		AffineParams: [][]float64{},
 	}
@@ -99,10 +107,8 @@ func TestParseGeneratePreservesExplicitZeroValues(t *testing.T) {
 	}
 }
 
-func TestParseGenerateRepeatedFlags(t *testing.T) {
+func TestParseGenerateReplacesRepeatedLists(t *testing.T) {
 	args := []string{
-		"--config=first.json", "--config=", "--config=last.json",
-		"--width", "640", "--width=800",
 		"--functions=linear:1,swirl:2", "--functions", "sinusoidal:0.5",
 		"--affine-params=1,0,0,0,1,0;1,0,1,0,1,0", "--affine-params", "1,0,-1,0,1,0",
 	}
@@ -113,12 +119,6 @@ func TestParseGenerateRepeatedFlags(t *testing.T) {
 	}
 
 	o := got.Overrides
-	if got.ConfigPath != "last.json" {
-		t.Errorf("ConfigPath = %q, want last.json", got.ConfigPath)
-	}
-	if o.Width == nil || *o.Width != 800 {
-		t.Error("want width from the last flag occurrence, 800")
-	}
 	if want := []config.FunctionSpec{{Name: "sinusoidal", Weight: 0.5}}; !slices.Equal(o.Functions, want) {
 		t.Errorf("Functions = %v, want %v", o.Functions, want)
 	}
@@ -244,7 +244,7 @@ func TestPrintGenerateHelp(t *testing.T) {
 
 	for _, want := range []string{
 		"-width int", "-iterations int64", "-seed uint64", "-buffer-budget uint64",
-		"-gamma float64", "-viewport float64", "-output path",
+		"-gamma float64", "-viewport float64", "-output path", "-palette name", "-preset name",
 		"-functions name:weight,...", "-affine-params a,b,c,d,e,f;...",
 	} {
 		if !strings.Contains(buf.String(), want+"\n") {

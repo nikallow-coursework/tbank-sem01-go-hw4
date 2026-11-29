@@ -11,6 +11,7 @@ const nullJSONOverrides = `{
 	"width":null, "height":null, "threads":null, "symmetry":null,
 	"iterations":null, "seed":null, "buffer_budget_bytes":null,
 	"gamma":null, "viewport_half_extent":null, "output":null,
+	"palette":null, "preset":null,
 	"functions":null, "affine_params":null
 }`
 
@@ -68,16 +69,5 @@ func TestLoadWrapsJSONTypeError(t *testing.T) {
 				t.Errorf("Load() error = %v, want a wrapped JSON type error for value %q", err, tt.wantValue)
 			}
 		})
-	}
-}
-
-func TestDecodeJSONReportsNullAffineCoefficientPosition(t *testing.T) {
-	input := `{"affine_params":[[1,0,0,0,1,0],[1,0,2,null,1,0]]}`
-	want := "affine_params[1][3]"
-
-	_, err := decodeJSON(strings.NewReader(input))
-
-	if err == nil || !strings.Contains(err.Error(), want) {
-		t.Errorf("decodeJSON() error = %v, want the coefficient position %q", err, want)
 	}
 }

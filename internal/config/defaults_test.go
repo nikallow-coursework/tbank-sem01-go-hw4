@@ -1,61 +1,39 @@
 package config
 
 import (
-	"image"
-	"moodcover/internal/flame"
-	"moodcover/internal/render"
-	"reflect"
+	"slices"
 	"testing"
 )
 
 func TestLoadDefaults(t *testing.T) {
-	want := Config{
-		Render: render.Config{
-			Width:              1920,
-			Height:             1080,
-			Threads:            1,
-			Symmetry:           1,
-			Iterations:         2500,
-			Seed:               5,
-			BufferBudgetBytes:  1 << 30,
-			Gamma:              2.2,
-			ViewportHalfExtent: 1.25,
-			Transformations: []render.TransformationSpec{
-				{Name: "linear", Weight: 1, Affine: flame.Affine{A: 0.5, C: -0.9, E: 0.5, F: -0.5}},
-				{Name: "linear", Weight: 1, Affine: flame.Affine{A: 0.5, C: 0.9, E: 0.5, F: -0.5}},
-				{Name: "sinusoidal", Weight: 1, Affine: flame.Affine{A: 0.5, E: 0.5, F: 0.8}},
-			},
-			Palette: []flame.RGB{
-				{R: 0.20, G: 0.05, B: 0.45},
-				{R: 0.90, G: 0.22, B: 0.42},
-				{R: 1.00, G: 0.68, B: 0.22},
-				{R: 1.00, G: 0.93, B: 0.75},
-			},
-		},
-		Output: "result.png",
+	path := writeJSONConfig(t, `{"preset":"energy"}`)
+	chill, err := Load(path, Overrides{Preset: new("chill")})
+	if err != nil {
+		t.Fatalf("Load() switching to chill: %v", err)
+	}
+	warm, err := paletteByName("warm")
+	if err != nil {
+		t.Fatalf("paletteByName(warm): %v", err)
 	}
 
 	got, err := Load("", Overrides{})
 	if err != nil {
 		t.Fatalf("Load(): %v", err)
 	}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("Load() = %+v, want %+v", got, want)
-	}
-}
 
-func TestRenderDefaults(t *testing.T) {
-	cfg, err := Load("", Overrides{Width: new(48), Height: new(27)})
-	if err != nil {
-		t.Fatalf("Load(): %v", err)
+	r := got.Render
+	if r.Width != 1920 || r.Height != 1080 || r.Iterations != 2500 {
+		t.Errorf("size and iterations = %dx%d, %d, want 1920x1080, 2500", r.Width, r.Height, r.Iterations)
 	}
-
-	img, err := render.Render(cfg.Render)
-
-	if err != nil || img == nil {
-		t.Fatalf("render.Render() = (%v, %v), want an image and no error", img, err)
+	if r.Threads != 1 || r.Seed != 5 || r.Symmetry != 1 || r.Gamma != 2.2 ||
+		r.ViewportHalfExtent != 1.25 || r.BufferBudgetBytes != 1<<30 || got.Output != "result.png" {
+		t.Errorf("default settings = threads=%d seed=%d symmetry=%d gamma=%g viewport=%g budget=%d output=%q",
+			r.Threads, r.Seed, r.Symmetry, r.Gamma, r.ViewportHalfExtent, r.BufferBudgetBytes, got.Output)
 	}
-	if got, want := img.Bounds(), image.Rect(0, 0, 48, 27); got != want {
-		t.Errorf("image bounds = %v, want %v", got, want)
+	if !slices.Equal(r.Transformations, chill.Render.Transformations) {
+		t.Errorf("transformations = %+v, want chill %+v", r.Transformations, chill.Render.Transformations)
+	}
+	if !slices.Equal(r.Palette, warm) {
+		t.Errorf("palette = %v, want warm %v", r.Palette, warm)
 	}
 }

@@ -21,6 +21,8 @@ func merge(base, layer Overrides) Overrides {
 		Gamma:              cmp.Or(layer.Gamma, base.Gamma),
 		ViewportHalfExtent: cmp.Or(layer.ViewportHalfExtent, base.ViewportHalfExtent),
 		Output:             cmp.Or(layer.Output, base.Output),
+		Palette:            cmp.Or(layer.Palette, base.Palette),
+		Preset:             cmp.Or(layer.Preset, base.Preset),
 		Functions:          layer.Functions,
 		AffineParams:       layer.AffineParams,
 	}
@@ -48,6 +50,21 @@ func applyLayer(base, layer Overrides) (Overrides, error) {
 		}
 	}
 
+	if layer.Palette != nil {
+		if _, err := paletteByName(*layer.Palette); err != nil {
+			return base, err
+		}
+	}
+
+	if layer.Preset != nil && *layer.Preset != *base.Preset {
+		preset, err := presetByName(*layer.Preset)
+		if err != nil {
+			return base, err
+		}
+
+		base = merge(base, preset)
+	}
+
 	return merge(base, layer), nil
 }
 
@@ -58,6 +75,11 @@ func finalize(in Overrides) (Config, error) {
 			"functions and affine-params must have the same length: got %d and %d",
 			len(in.Functions), len(in.AffineParams),
 		)
+	}
+
+	palette, err := paletteByName(*in.Palette)
+	if err != nil {
+		return Config{}, err
 	}
 
 	transformations := make([]render.TransformationSpec, len(in.Functions))
@@ -85,7 +107,7 @@ func finalize(in Overrides) (Config, error) {
 			Gamma:              *in.Gamma,
 			ViewportHalfExtent: *in.ViewportHalfExtent,
 			Transformations:    transformations,
-			Palette:            defaultPalette(),
+			Palette:            palette,
 		},
 		Output: *in.Output,
 	}, nil

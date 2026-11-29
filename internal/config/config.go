@@ -33,6 +33,8 @@ type Overrides struct {
 	Gamma              *float64 `json:"gamma"`
 	ViewportHalfExtent *float64 `json:"viewport_half_extent"`
 	Output             *string  `json:"output"`
+	Palette            *string  `json:"palette"`
+	Preset             *string  `json:"preset"`
 
 	Functions    []FunctionSpec `json:"functions"`
 	AffineParams [][]float64    `json:"affine_params"`

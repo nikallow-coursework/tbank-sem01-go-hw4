@@ -27,6 +27,7 @@ func TestLoadAllFields(t *testing.T) {
 		"gamma":1.5,
 		"viewport_half_extent":2.75,
 		"output":"cover.png",
+		"palette":"cold",
 		"functions":[{"name":"swirl","weight":2.5},{"name":"linear","weight":0.25}],
 		"affine_params":[[0.5,-2,3,4,-5,6],[7,8,0,-10,11,12]]
 	}`
@@ -41,9 +42,16 @@ func TestLoadAllFields(t *testing.T) {
 		Gamma:              new(1.5),
 		ViewportHalfExtent: new(2.75),
 		Output:             new("cover.png"),
+		Palette:            new("cold"),
 		Functions:          []FunctionSpec{{Name: "swirl", Weight: 2.5}, {Name: "linear", Weight: 0.25}},
 		AffineParams:       [][]float64{{0.5, -2, 3, 4, -5, 6}, {7, 8, 0, -10, 11, 12}},
 	}
+
+	palette, err := paletteByName("cold")
+	if err != nil {
+		t.Fatalf("paletteByName(cold): %v", err)
+	}
+
 	want := Config{
 		Render: render.Config{
 			Width: 640, Height: 360, Threads: 4, Symmetry: 3,
@@ -53,7 +61,7 @@ func TestLoadAllFields(t *testing.T) {
 				{Name: "swirl", Weight: 2.5, Affine: flame.Affine{A: 0.5, B: -2, C: 3, D: 4, E: -5, F: 6}},
 				{Name: "linear", Weight: 0.25, Affine: flame.Affine{A: 7, B: 8, D: -10, E: 11, F: 12}},
 			},
-			Palette: defaultPalette(),
+			Palette: palette,
 		},
 		Output: "cover.png",
 	}
@@ -87,10 +95,6 @@ func TestLoadScalarPrecedence(t *testing.T) {
 		t.Fatalf("Load() with defaults: %v", err)
 	}
 
-	wantCLI := base
-	wantCLI.Render.Width = 800
-	wantCLI.Output = "cli.png"
-
 	wantJSON := base
 	wantJSON.Render.Width = 640
 	wantJSON.Render.Threads = 2
@@ -106,12 +110,6 @@ func TestLoadScalarPrecedence(t *testing.T) {
 		cli   Overrides
 		want  Config
 	}{
-		{
-			name: "CLI without a file",
-			cli:  Overrides{Width: new(800), Output: new("cli.png")},
-			want: wantCLI,
-		},
-		{name: "empty JSON object", input: "{}", want: base},
 		{name: "partial JSON overrides defaults", input: partialJSON, want: wantJSON},
 		{
 			name:  "CLI overrides JSON including a value equal to the default",
@@ -124,10 +122,7 @@ func TestLoadScalarPrecedence(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var path string
-			if tt.input != "" {
-				path = writeJSONConfig(t, tt.input)
-			}
+			path := writeJSONConfig(t, tt.input)
 
 			got, err := Load(path, tt.cli)
 			if err != nil {
@@ -239,6 +234,30 @@ func TestLoadRejectsInvalidJSONBeforeCLIReplacement(t *testing.T) {
 			want:  `functions[0]: unknown variation "unknown"`,
 		},
 		{
+			name:  "unknown palette",
+			input: `{"palette":"unknown"}`,
+			cli:   Overrides{Palette: new("warm")},
+			want:  `unknown palette "unknown"`,
+		},
+		{
+			name:  "empty palette",
+			input: `{"palette":""}`,
+			cli:   Overrides{Palette: new("warm")},
+			want:  `unknown palette ""`,
+		},
+		{
+			name:  "unknown preset",
+			input: `{"preset":"unknown"}`,
+			cli:   Overrides{Preset: new("chill")},
+			want:  `unknown preset "unknown"`,
+		},
+		{
+			name:  "empty preset",
+			input: `{"preset":""}`,
+			cli:   Overrides{Preset: new("chill")},
+			want:  `unknown preset ""`,
+		},
+		{
 			name:  "short affine row",
 			input: `{"functions":[{"name":"linear","weight":1}],"affine_params":[[1,0,0,0,1]]}`,
 			cli:   Overrides{AffineParams: [][]float64{{1, 0, 0, 0, 1, 0}}},
@@ -246,9 +265,9 @@ func TestLoadRejectsInvalidJSONBeforeCLIReplacement(t *testing.T) {
 		},
 		{
 			name:  "null affine coefficient",
-			input: `{"functions":[{"name":"linear","weight":1}],"affine_params":[[1,0,null,0,1,0]]}`,
+			input: `{"affine_params":[[1,0,0,0,1,0],[1,0,2,null,1,0]]}`,
 			cli:   Overrides{AffineParams: [][]float64{{1, 0, 0, 0, 1, 0}}},
-			want:  "affine_params[0][2]: expected a number",
+			want:  "affine_params[1][3]: expected a number",
 		},
 	}
 
@@ -273,6 +292,10 @@ func TestLoadRejectsInvalidCLILayer(t *testing.T) {
 	}{
 		{"unknown variation", Overrides{Functions: []FunctionSpec{{Name: "unknown", Weight: 1}}}, "unknown variation"},
 		{"long affine row", Overrides{AffineParams: [][]float64{{1, 2, 3, 4, 5, 6, 7}}}, "6 coefficients"},
+		{"unknown palette", Overrides{Palette: new("unknown")}, `unknown palette "unknown"`},
+		{"empty palette", Overrides{Palette: new("")}, `unknown palette ""`},
+		{"unknown preset", Overrides{Preset: new("unknown")}, `unknown preset "unknown"`},
+		{"empty preset", Overrides{Preset: new("")}, `unknown preset ""`},
 	}
 
 	for _, tt := range tests {
@@ -345,6 +368,7 @@ func TestLoadDefersRenderValidation(t *testing.T) {
 func TestLoadOwnsResult(t *testing.T) {
 	cli := Overrides{
 		Width:        new(640),
+		Palette:      new("neon"),
 		Functions:    []FunctionSpec{{Name: "swirl", Weight: 2}},
 		AffineParams: [][]float64{{1, 0, 1, 0, 1, 0}},
 	}

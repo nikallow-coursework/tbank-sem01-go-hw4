@@ -17,6 +17,8 @@ func registerRenderFlags(fs *flag.FlagSet, out *config.Overrides) config.Overrid
 		BufferBudgetBytes:  fs.Uint64("buffer-budget", 0, "Rendering buffer budget in bytes (`uint64`)"),
 		Gamma:              fs.Float64("gamma", 0, "Gamma correction (`float64`)"),
 		ViewportHalfExtent: fs.Float64("viewport", 0, "Viewport half extent (`float64`)"),
+		Preset:             fs.String("preset", "", "Rendering preset `name` (chill, energy, focus, party)"),
+		Palette:            fs.String("palette", "", "Color palette `name` (warm, cold, neon, pastel, mono)"),
 	}
 
 	fs.Func("functions", "Variation names and weights (`name:weight,...`)", func(value string) error {
@@ -61,6 +63,10 @@ func applyRenderFlag(name string, values, out *config.Overrides) {
 		out.Gamma = values.Gamma
 	case "viewport":
 		out.ViewportHalfExtent = values.ViewportHalfExtent
+	case "preset":
+		out.Preset = values.Preset
+	case "palette":
+		out.Palette = values.Palette
 	}
 }
 

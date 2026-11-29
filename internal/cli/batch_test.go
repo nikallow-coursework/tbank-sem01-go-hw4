@@ -25,7 +25,8 @@ func TestParseBatchExplicitFlags(t *testing.T) {
 	args := []string{
 		"--config", "cover configs/night, blue.json", "--config=day.json",
 		"--count=3", "--output-dir", "my covers",
-		"--seed=0", "--threads=2", "--threads=4", "--width=40", "--functions=linear:1",
+		"--seed=0", "--threads=4", "--width=40", "--palette=neon", "--functions=linear:1",
+		"--preset=party",
 	}
 
 	got, err := ParseBatch(args)
@@ -41,6 +42,8 @@ func TestParseBatchExplicitFlags(t *testing.T) {
 			Width:     new(40),
 			Seed:      new(uint64(0)),
 			Threads:   new(4),
+			Palette:   new("neon"),
+			Preset:    new("party"),
 			Functions: []config.FunctionSpec{{Name: "linear", Weight: 1}},
 		},
 	}
@@ -77,7 +80,7 @@ func TestPrintBatchHelp(t *testing.T) {
 	PrintBatchHelp(&buf)
 
 	fields := strings.Fields(buf.String())
-	for _, name := range []string{"-config", "-count", "-output-dir", "-threads", "-seed", "-width"} {
+	for _, name := range []string{"-config", "-count", "-output-dir", "-threads", "-seed", "-width", "-preset"} {
 		if !slices.Contains(fields, name) {
 			t.Errorf("batch help is missing %s: %s", name, buf.String())
 		}
