@@ -27,7 +27,7 @@ func TestLoadPresetLayers(t *testing.T) {
 		},
 		{
 			name: "CLI switches to focus", path: energy, cli: Overrides{Preset: new("focus")},
-			wantPreset: "focus", wantWidth: 960,
+			wantPreset: "focus", wantWidth: 1920,
 		},
 		{
 			name: "CLI fields override focus", path: energy,
@@ -92,7 +92,12 @@ func TestRenderPresets(t *testing.T) {
 				t.Fatalf("Load(): %v", err)
 			}
 
-			if _, err := render.Render(cfg.Render); err != nil {
+			r := cfg.Render
+			if r.Width != 1920 || r.Height != 1080 || r.Iterations != 5_000_000 {
+				t.Errorf("size and iterations = %dx%d, %d, want 1920x1080, 5000000", r.Width, r.Height, r.Iterations)
+			}
+
+			if _, err := render.Render(r); err != nil {
 				t.Fatalf("render.Render(): %v", err)
 			}
 		})

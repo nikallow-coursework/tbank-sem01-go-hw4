@@ -22,8 +22,8 @@ func TestLoadDefaults(t *testing.T) {
 	}
 
 	r := got.Render
-	if r.Width != 1920 || r.Height != 1080 || r.Iterations != 2500 {
-		t.Errorf("size and iterations = %dx%d, %d, want 1920x1080, 2500", r.Width, r.Height, r.Iterations)
+	if r.Width != 1920 || r.Height != 1080 || r.Iterations != 5_000_000 {
+		t.Errorf("size and iterations = %dx%d, %d, want 1920x1080, 5000000", r.Width, r.Height, r.Iterations)
 	}
 	if r.Threads != 1 || r.Seed != 5 || r.Symmetry != 1 || r.Gamma != 2.2 ||
 		r.ViewportHalfExtent != 1.25 || r.BufferBudgetBytes != 1<<30 || got.Output != "result.png" {

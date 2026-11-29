@@ -2,7 +2,12 @@ package config
 
 import "fmt"
 
-const defaultPreset = "chill"
+const (
+	defaultPreset           = "chill"
+	defaultWidth            = 1920
+	defaultHeight           = 1080
+	defaultIterations int64 = 5_000_000
+)
 
 func presetByName(name string) (Overrides, error) {
 	switch name {
@@ -10,9 +15,9 @@ func presetByName(name string) (Overrides, error) {
 		return chillPreset(), nil
 	case "energy":
 		return Overrides{
-			Width:      new(960),
-			Height:     new(540),
-			Iterations: new(int64(1_000_000)),
+			Width:      new(defaultWidth),
+			Height:     new(defaultHeight),
+			Iterations: new(defaultIterations),
 			Palette:    new("cold"),
 			Functions: []FunctionSpec{
 				{Name: "swirl", Weight: 1.0},
@@ -29,9 +34,9 @@ func presetByName(name string) (Overrides, error) {
 		}, nil
 	case "focus":
 		return Overrides{
-			Width:      new(960),
-			Height:     new(540),
-			Iterations: new(int64(1_000_000)),
+			Width:      new(defaultWidth),
+			Height:     new(defaultHeight),
+			Iterations: new(defaultIterations),
 			Palette:    new("pastel"),
 			Functions: []FunctionSpec{
 				{Name: "linear", Weight: 1.0},
@@ -50,9 +55,9 @@ func presetByName(name string) (Overrides, error) {
 		}, nil
 	case "party":
 		return Overrides{
-			Width:      new(960),
-			Height:     new(540),
-			Iterations: new(int64(1_000_000)),
+			Width:      new(defaultWidth),
+			Height:     new(defaultHeight),
+			Iterations: new(defaultIterations),
 			Palette:    new("neon"),
 			Functions: []FunctionSpec{
 				{Name: "polar", Weight: 1.0},
@@ -74,9 +79,9 @@ func presetByName(name string) (Overrides, error) {
 
 func chillPreset() Overrides {
 	return Overrides{
-		Width:      new(1920),
-		Height:     new(1080),
-		Iterations: new(int64(2500)),
+		Width:      new(defaultWidth),
+		Height:     new(defaultHeight),
+		Iterations: new(defaultIterations),
 		Palette:    new("warm"),
 		Functions: []FunctionSpec{
 			{Name: "linear", Weight: 0.5},
