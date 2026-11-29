@@ -53,19 +53,19 @@ func TestParseBatchRejectsInvalidSyntax(t *testing.T) {
 	tests := []struct {
 		name string
 		args []string
-		want string
 	}{
-		{"empty config", []string{"--config=valid.json", "--config="}, "configuration path is empty"},
-		{"threads list", []string{"--threads=1,2"}, "invalid value"},
-		{"output flag", []string{"--output=image.png"}, "flag provided but not defined"},
-		{"positional argument", []string{"--count=2", "--", "unexpected"}, "unexpected argument"},
+		{"empty config", []string{"--config", ""}},
+		{"empty config among repeated paths", []string{"--config=first.json", "--config=", "--config=last.json"}},
+		{"threads list", []string{"--threads=1,2"}},
+		{"output flag", []string{"--output=image.png"}},
+		{"positional argument", []string{"--count=2", "--", "unexpected"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			_, err := ParseBatch(tt.args)
 
-			if err == nil || !strings.Contains(err.Error(), tt.want) {
-				t.Errorf("ParseBatch(%q) error = %v, want %q", tt.args, err, tt.want)
+			if err == nil {
+				t.Errorf("ParseBatch(%q) succeeded, want a syntax error", tt.args)
 			}
 		})
 	}

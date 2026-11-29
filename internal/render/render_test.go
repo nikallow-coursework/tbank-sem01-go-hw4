@@ -2,6 +2,7 @@ package render
 
 import (
 	"image"
+	"math"
 	"moodcover/internal/flame"
 	"slices"
 	"strconv"
@@ -77,17 +78,71 @@ func TestRenderReproducibility(t *testing.T) {
 	}
 }
 
-func TestRenderErrors(t *testing.T) {
+func TestRenderRejectsInvalidConfiguration(t *testing.T) {
 	tests := []struct {
 		name   string
 		change func(*Config)
 		want   string
 	}{
 		{name: "invalid width", change: func(c *Config) { c.Width = 0 }, want: "dimensions"},
-		{name: "unknown variation", change: func(c *Config) { c.Transformations[0].Name = "spiral" }, want: "unknown variation"},
 		{name: "insufficient budget", change: func(c *Config) { c.BufferBudgetBytes = 1 }, want: "exceeding budget"},
-		{name: "multiple threads", change: func(c *Config) { c.Threads = 2 }, want: "only single-threaded rendering"},
-		{name: "negative symmetry", change: func(c *Config) { c.Symmetry = -1 }, want: "symmetry must be positive"},
+		{
+			name: "unrepresentable histogram",
+			change: func(c *Config) {
+				c.Width, c.Height = math.MaxInt/32+1, 1
+				c.BufferBudgetBytes = math.MaxUint64
+			},
+			want: "histogram buffer size overflows",
+		},
+		{
+			name: "multiple threads with one active worker",
+			change: func(c *Config) {
+				c.Threads, c.Iterations = 2, 1
+			},
+			want: "only single-threaded rendering",
+		},
+		{name: "invalid viewport extent", change: func(c *Config) { c.ViewportHalfExtent = 0 }, want: "half-extent"},
+		{name: "empty transformations", change: func(c *Config) { c.Transformations = nil }, want: "transformations"},
+		{name: "unknown variation", change: func(c *Config) { c.Transformations[0].Name = "spiral" }, want: "unknown variation"},
+		{name: "invalid affine", change: func(c *Config) { c.Transformations[0].Affine.E = math.NaN() }, want: "affine"},
+		{name: "invalid color", change: func(c *Config) { c.Palette[1].R = 2 }, want: "palette"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := validConfig()
+			tt.change(&cfg)
+
+			img, err := Render(cfg)
+
+			if img != nil || err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("Render() = (%v, %v), want nil and an error containing %q", img, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestRenderRejectsInvalidGamma(t *testing.T) {
+	for _, gamma := range []float64{0, -1, math.NaN(), math.Inf(-1), math.Inf(1)} {
+		t.Run(strconv.FormatFloat(gamma, 'g', -1, 64), func(t *testing.T) {
+			cfg := validConfig()
+			cfg.Gamma = gamma
+
+			img, err := Render(cfg)
+
+			if img != nil || err == nil || !strings.Contains(err.Error(), "gamma") {
+				t.Errorf("Render() with gamma %g = (%v, %v), want nil and a gamma error", gamma, img, err)
+			}
+		})
+	}
+}
+
+func TestRenderRejectsInvisibleImages(t *testing.T) {
+	tests := []struct {
+		name   string
+		change func(*Config)
+		want   string
+	}{
 		{
 			name: "no hits",
 			change: func(c *Config) {

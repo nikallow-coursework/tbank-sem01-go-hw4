@@ -2,7 +2,6 @@ package render
 
 import "moodcover/internal/flame"
 
-// cell stores the hit count and accumulated RGB components for one pixel.
 type cell struct {
 	hits             uint64
 	red, green, blue float64

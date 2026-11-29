@@ -16,46 +16,36 @@ func main() {
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
-	batchMode := len(args) > 0 && args[0] == "batch"
-	var (
-		batch    cli.BatchArgs
-		generate cli.GenerateArgs
-		err      error
-	)
-	if batchMode {
-		batch, err = cli.ParseBatch(args[1:])
+	logger := slog.New(slog.NewTextHandler(stderr, nil))
+	var parseErr error
+	var printHelp func(io.Writer)
+
+	if len(args) > 0 && args[0] == "batch" {
+		batch, err := cli.ParseBatch(args[1:])
+		if err == nil {
+			return reportError(stderr, runBatch(batch, logger), 1)
+		}
+		parseErr, printHelp = err, cli.PrintBatchHelp
 	} else {
-		generate, err = cli.ParseGenerate(args)
+		generate, err := cli.ParseGenerate(args)
+		if err == nil {
+			return reportError(stderr, runGenerate(generate, logger), 1)
+		}
+		parseErr, printHelp = err, cli.PrintGenerateHelp
 	}
 
-	if errors.Is(err, flag.ErrHelp) {
-		if batchMode {
-			cli.PrintBatchHelp(stdout)
-		} else {
-			_, _ = fmt.Fprintln(stdout, "Generate a fractal flame PNG. All flags are optional.\n"+
-				"Command-line flags override JSON settings, which override built-in defaults.\n"+
-				"Use mood-cover batch --help for batch image generation.")
-			cli.PrintGenerateHelp(stdout)
-		}
-
+	if errors.Is(parseErr, flag.ErrHelp) {
+		printHelp(stdout)
 		return 0
 	}
+
+	return reportError(stderr, parseErr, 2)
+}
+
+func reportError(stderr io.Writer, err error, code int) int {
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "Error:", err)
-
-		return 2
-	}
-
-	logger := slog.New(slog.NewTextHandler(stderr, nil))
-	if batchMode {
-		err = runBatch(batch, logger)
-	} else {
-		err = runGenerate(generate, logger)
-	}
-	if err != nil {
-		_, _ = fmt.Fprintln(stderr, "Error:", err)
-
-		return 1
+		return code
 	}
 
 	return 0

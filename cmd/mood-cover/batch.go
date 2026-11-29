@@ -23,7 +23,7 @@ func runBatch(args cli.BatchArgs, logger *slog.Logger) error {
 
 	dir := filepath.Clean(args.OutputDir)
 	if err := os.MkdirAll(dir, 0o750); err != nil {
-		return fmt.Errorf("prepare batch output directory %q: %w", dir, err)
+		return fmt.Errorf("prepare batch output directory: %w", err)
 	}
 
 	paths := args.ConfigPaths
@@ -40,7 +40,7 @@ func runBatch(args cli.BatchArgs, logger *slog.Logger) error {
 
 		cfg, err := config.Load(path, args.Overrides)
 		if err != nil {
-			return fmt.Errorf("load batch configuration %q: %w", source, err)
+			return err
 		}
 
 		stem := "cover"
@@ -61,7 +61,7 @@ func runBatch(args cli.BatchArgs, logger *slog.Logger) error {
 			outputPath := filepath.Join(dir, filename)
 
 			if err := renderAndSave(cfg.Render, outputPath, imageLogger); err != nil {
-				return fmt.Errorf("generate batch image for configuration %q, seed %d: %w", source, cfg.Render.Seed, err)
+				return fmt.Errorf("configuration %q, seed %d: %w", source, cfg.Render.Seed, err)
 			}
 		}
 	}

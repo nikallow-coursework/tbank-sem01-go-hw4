@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"errors"
 	"flag"
+	"math"
 	"moodcover/internal/config"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -99,6 +101,7 @@ func TestParseGeneratePreservesExplicitZeroValues(t *testing.T) {
 
 func TestParseGenerateRepeatedFlags(t *testing.T) {
 	args := []string{
+		"--config=first.json", "--config=", "--config=last.json",
 		"--width", "640", "--width=800",
 		"--functions=linear:1,swirl:2", "--functions", "sinusoidal:0.5",
 		"--affine-params=1,0,0,0,1,0;1,0,1,0,1,0", "--affine-params", "1,0,-1,0,1,0",
@@ -110,6 +113,9 @@ func TestParseGenerateRepeatedFlags(t *testing.T) {
 	}
 
 	o := got.Overrides
+	if got.ConfigPath != "last.json" {
+		t.Errorf("ConfigPath = %q, want last.json", got.ConfigPath)
+	}
 	if o.Width == nil || *o.Width != 800 {
 		t.Error("want width from the last flag occurrence, 800")
 	}
@@ -128,9 +134,15 @@ func TestParseGenerateRejectsInvalidSyntax(t *testing.T) {
 	}{
 		{"unknown flag", []string{"--unknown"}},
 		{"missing value", []string{"--output"}},
+		{"empty config", []string{"--config", ""}},
+		{"empty final config", []string{"--config=valid.json", "--config="}},
 		{"fractional integer", []string{"--threads=1.5"}},
 		{"negative unsigned integer", []string{"--seed", "-1"}},
-		{"integer overflow", []string{"--iterations=9223372036854775808"}},
+		{"int overflow", []string{"--width=" + strconv.FormatUint(uint64(math.MaxInt)+1, 10)}},
+		{"int64 overflow", []string{"--iterations=9223372036854775808"}},
+		{"uint64 overflow", []string{"--seed=18446744073709551616"}},
+		{"float64 overflow", []string{"--gamma=1e309"}},
+		{"invalid first scalar", []string{"--width=wide", "--width=80"}},
 		{"positional argument", []string{"cover.json"}},
 		{"positional argument after terminator", []string{"--width=800", "--", "cover.json"}},
 		{"invalid first functions list", []string{"--functions=linear", "--functions=linear:1"}},
@@ -169,46 +181,47 @@ func TestParseGenerateDefersSemanticValidation(t *testing.T) {
 }
 
 func TestParseGenerateKeepsCallsIndependent(t *testing.T) {
-	first, err := ParseGenerate([]string{
-		"--config=first.json", "--width=640", "--output=first.png",
-		"--functions=linear:1", "--affine-params=1,0,0,0,1,0",
-	})
-	if err != nil {
-		t.Fatalf("first ParseGenerate(): %v", err)
-	}
-
-	second, err := ParseGenerate([]string{"--width=800", "--functions=swirl:2", "--affine-params=2,0,0,0,2,0"})
-	if err != nil {
-		t.Fatalf("second ParseGenerate(): %v", err)
-	}
-
-	wantFirst := GenerateArgs{
-		ConfigPath: "first.json",
+	flags := []string{"--config=cover.json", "--width=640", "--functions=linear:1", "--affine-params=1,0,0,0,1,0"}
+	want := GenerateArgs{
+		ConfigPath: "cover.json",
 		Overrides: config.Overrides{
 			Width:        new(640),
-			Output:       new("first.png"),
 			Functions:    []config.FunctionSpec{{Name: "linear", Weight: 1}},
 			AffineParams: [][]float64{{1, 0, 0, 0, 1, 0}},
 		},
 	}
-	if !reflect.DeepEqual(first, wantFirst) {
-		t.Fatalf("first result after second call = %+v, want %+v", first, wantFirst)
+
+	first, err := ParseGenerate(flags)
+	if err != nil {
+		t.Fatalf("first ParseGenerate(): %v", err)
+	}
+
+	second, err := ParseGenerate(flags)
+	if err != nil {
+		t.Fatalf("second ParseGenerate(): %v", err)
+	}
+
+	if !reflect.DeepEqual(first, want) {
+		t.Fatalf("first parse = %+v, want %+v", first, want)
 	}
 
 	*first.Overrides.Width = 320
 	first.Overrides.Functions[0].Name = "horseshoe"
 	first.Overrides.AffineParams[0][0] = 3
-	first.Overrides.AffineParams[0] = nil
 
-	wantSecond := GenerateArgs{
-		Overrides: config.Overrides{
-			Width:        new(800),
-			Functions:    []config.FunctionSpec{{Name: "swirl", Weight: 2}},
-			AffineParams: [][]float64{{2, 0, 0, 0, 2, 0}},
-		},
+	if !reflect.DeepEqual(second, want) {
+		t.Errorf("second parse after mutating the first = %+v, want %+v", second, want)
 	}
-	if !reflect.DeepEqual(second, wantSecond) {
-		t.Errorf("second result after mutating the first = %+v, want %+v", second, wantSecond)
+
+	wantThird := GenerateArgs{Overrides: config.Overrides{Height: new(480)}}
+
+	third, err := ParseGenerate([]string{"--height=480"})
+	if err != nil {
+		t.Fatalf("third ParseGenerate(): %v", err)
+	}
+
+	if !reflect.DeepEqual(third, wantThird) {
+		t.Errorf("third parse = %+v, want only height", third)
 	}
 }
 
@@ -229,14 +242,13 @@ func TestPrintGenerateHelp(t *testing.T) {
 
 	PrintGenerateHelp(&buf)
 
-	names := []string{
-		"width", "height", "threads", "symmetry", "iterations", "seed", "buffer-budget",
-		"gamma", "viewport", "output", "functions", "affine-params", "config",
-	}
-	fields := strings.Fields(buf.String())
-	for _, name := range names {
-		if !slices.Contains(fields, "-"+name) {
-			t.Errorf("help is missing flag %q", name)
+	for _, want := range []string{
+		"-width int", "-iterations int64", "-seed uint64", "-buffer-budget uint64",
+		"-gamma float64", "-viewport float64", "-output path",
+		"-functions name:weight,...", "-affine-params a,b,c,d,e,f;...",
+	} {
+		if !strings.Contains(buf.String(), want+"\n") {
+			t.Errorf("help is missing %q", want)
 		}
 	}
 }
@@ -247,7 +259,7 @@ func TestParseGenerateConfigLoad(t *testing.T) {
 		t.Fatalf("write test config: %v", err)
 	}
 
-	args, err := ParseGenerate([]string{"--config", path, "--threads", "4", "--seed", "5"})
+	args, err := ParseGenerate([]string{"--config", path, "--threads", "4"})
 	if err != nil {
 		t.Fatalf("ParseGenerate() error: %v", err)
 	}
@@ -258,7 +270,7 @@ func TestParseGenerateConfigLoad(t *testing.T) {
 	}
 
 	r := cfg.Render
-	if r.Width != 800 || r.Threads != 4 || r.Seed != 5 {
-		t.Errorf("width = %d, threads = %d, seed = %d, want 800, 4, 5", r.Width, r.Threads, r.Seed)
+	if r.Width != 800 || r.Threads != 4 || r.Seed != 42 {
+		t.Errorf("width = %d, threads = %d, seed = %d, want 800, 4, 42", r.Width, r.Threads, r.Seed)
 	}
 }

@@ -22,7 +22,7 @@ func TestRunGeneratesPNGFromJSONAndCLI(t *testing.T) {
 	}
 	var stdout, stderr bytes.Buffer
 
-	code := run([]string{"--config", configPath, "--width", "48", "--output", dir + "/missing/../image.png"}, &stdout, &stderr)
+	code := run([]string{"--config", configPath, "--width", "48", "--output", path}, &stdout, &stderr)
 
 	if code != 0 || stdout.Len() != 0 {
 		t.Fatalf("run() = %d, stdout = %q, stderr = %q, want status 0 and empty stdout", code, stdout.String(), stderr.String())
@@ -34,6 +34,13 @@ func TestRunGeneratesPNGFromJSONAndCLI(t *testing.T) {
 	if !hasColoredPixel(img) {
 		t.Error("generated PNG has no colored pixels")
 	}
+
+	log := stderr.String()
+	for _, want := range []string{"Rendering started", "Rendering completed", "PNG saved"} {
+		if !strings.Contains(log, want) {
+			t.Errorf("stderr = %q, want log message %q", log, want)
+		}
+	}
 }
 
 func TestRunRejectsInvalidOutput(t *testing.T) {
@@ -44,6 +51,7 @@ func TestRunRejectsInvalidOutput(t *testing.T) {
 		want string
 	}{
 		{"wrong extension", filepath.Join(dir, "image.jpg"), "must have a .png extension"},
+		{"trailing separator", filepath.Join(dir, "image.png") + string(filepath.Separator), "must have a .png extension"},
 		{"missing parent", filepath.Join(dir, "missing", "image.png"), "create PNG"},
 	}
 	for _, tt := range tests {
@@ -62,6 +70,28 @@ func TestRunRejectsInvalidOutput(t *testing.T) {
 	}
 }
 
+func TestRunPreservesUnresolvableOutputPath(t *testing.T) {
+	dir := t.TempDir()
+	parent := dir + "/missing/.."
+	if _, err := os.Stat(parent); err == nil {
+		t.Skip("the filesystem resolves the path lexically")
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("stat of unresolvable parent: %v", err)
+	}
+	path := parent + "/image.png"
+	var stdout, stderr bytes.Buffer
+
+	code := run([]string{"--output", path, "--width", "40", "--height", "24"}, &stdout, &stderr)
+
+	if code != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "create PNG") || !strings.Contains(stderr.String(), path) {
+		t.Errorf("run() = %d, stdout = %q, stderr = %q, want a file error for %q", code, stdout.String(), stderr.String(), path)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 0 {
+		t.Errorf("directory after failed generation = %v, err = %v, want empty directory", entries, err)
+	}
+}
+
 func TestRunRejectsOverwrite(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "image.png")
@@ -76,7 +106,7 @@ func TestRunRejectsOverwrite(t *testing.T) {
 	if code != 1 || !strings.Contains(stderr.String(), "create PNG") {
 		t.Errorf("run() = %d, stderr = %q, want status 1 and a PNG creation error", code, stderr.String())
 	}
-	data, err := fs.ReadFile(os.DirFS(dir), "image.png")
+	data, err := os.ReadFile(path) // #nosec G304 -- Reads the existing output under t.TempDir.
 	if err != nil || string(data) != original {
 		t.Errorf("existing file = %q, err = %v, want %q", data, err, original)
 	}

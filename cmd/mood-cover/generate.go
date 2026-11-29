@@ -13,10 +13,10 @@ import (
 func runGenerate(args cli.GenerateArgs, logger *slog.Logger) error {
 	cfg, err := config.Load(args.ConfigPath, args.Overrides)
 	if err != nil {
-		return fmt.Errorf("load configuration: %w", err)
+		return err
 	}
 
-	path := filepath.Clean(cfg.Output)
+	path := cfg.Output
 	if filepath.Ext(path) != ".png" {
 		return fmt.Errorf("output path %q must have a .png extension", path)
 	}
@@ -36,12 +36,12 @@ func renderAndSave(cfg render.Config, path string, logger *slog.Logger) error {
 	)
 	img, err := render.Render(cfg)
 	if err != nil {
-		return fmt.Errorf("render image: %w", err)
+		return err
 	}
 	logger.Info("Rendering completed")
 
 	if err := output.SavePNG(path, img); err != nil {
-		return fmt.Errorf("save PNG %q: %w", path, err)
+		return err
 	}
 	logger.Info("PNG saved", "output", path)
 

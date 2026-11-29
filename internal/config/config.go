@@ -43,7 +43,7 @@ func Load(path string, cli Overrides) (Config, error) {
 	in := defaults()
 
 	if path != "" {
-		data, err := os.ReadFile(path)
+		data, err := os.ReadFile(path) // #nosec G304 -- The caller chooses the local JSON configuration file.
 		if err != nil {
 			return Config{}, fmt.Errorf("read config: %w", err)
 		}
@@ -64,5 +64,10 @@ func Load(path string, cli Overrides) (Config, error) {
 		return Config{}, fmt.Errorf("apply CLI overrides: %w", err)
 	}
 
-	return finalize(in)
+	cfg, err := finalize(in)
+	if err != nil && path != "" {
+		return Config{}, fmt.Errorf("combine config %q with overrides: %w", path, err)
+	}
+
+	return cfg, err
 }

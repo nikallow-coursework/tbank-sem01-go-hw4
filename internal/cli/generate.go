@@ -2,6 +2,7 @@
 package cli
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -14,62 +15,52 @@ type GenerateArgs struct {
 	Overrides  config.Overrides
 }
 
-type generateFlags struct {
-	common     renderFlags
-	configPath string
-	output     string
-	threads    int
-}
-
-func newGenerateFlagSet() (*flag.FlagSet, *generateFlags) {
+func newGenerateFlagSet(out *GenerateArgs) (*flag.FlagSet, config.Overrides) {
 	fs := flag.NewFlagSet("mood-cover", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 
-	f := new(generateFlags)
-	f.common.register(fs)
+	values := registerRenderFlags(fs, &out.Overrides)
+	fs.StringVar(&out.ConfigPath, "config", "", "JSON configuration `path`")
+	values.Output = fs.String("output", "", "Output PNG `path`")
 
-	fs.StringVar(&f.configPath, "config", "", "Path to a JSON configuration")
-	fs.StringVar(&f.output, "output", "", "Output PNG path")
-	fs.IntVar(&f.threads, "threads", 0, "Number of rendering workers")
-
-	return fs, f
+	return fs, values
 }
 
 // ParseGenerate parses arguments for a single image generation.
 func ParseGenerate(args []string) (GenerateArgs, error) {
-	fs, f := newGenerateFlagSet()
+	var out GenerateArgs
+	fs, values := newGenerateFlagSet(&out)
 
-	if err := fs.Parse(args); err != nil {
+	if err := parseFlags(fs, args); err != nil {
 		return GenerateArgs{}, err
 	}
-	if fs.NArg() != 0 {
-		return GenerateArgs{}, fmt.Errorf("unexpected argument %q", fs.Arg(0))
-	}
 
-	var overrides config.Overrides
-
-	fs.Visit(func(flag *flag.Flag) {
-		switch flag.Name {
+	var configSet bool
+	fs.Visit(func(f *flag.Flag) {
+		switch f.Name {
 		case "config":
-			// The configuration path is not a rendering override.
+			configSet = true
 		case "output":
-			overrides.Output = &f.output
-		case "threads":
-			overrides.Threads = &f.threads
+			out.Overrides.Output = values.Output
 		default:
-			f.common.applyOverride(&overrides, flag.Name)
+			applyRenderFlag(f.Name, &values, &out.Overrides)
 		}
 	})
 
-	return GenerateArgs{
-		ConfigPath: f.configPath,
-		Overrides:  overrides,
-	}, nil
+	if configSet && out.ConfigPath == "" {
+		return GenerateArgs{}, errors.New("configuration path is empty")
+	}
+
+	return out, nil
 }
 
 // PrintGenerateHelp writes the generation command usage.
 func PrintGenerateHelp(w io.Writer) {
-	fs, _ := newGenerateFlagSet()
+	_, _ = fmt.Fprintln(w, "Generate a fractal flame PNG. All flags are optional.\n"+
+		"Command-line flags override JSON settings, which override built-in defaults.\n"+
+		"Use mood-cover batch --help for batch image generation.")
+
+	fs, _ := newGenerateFlagSet(&GenerateArgs{})
 	fs.SetOutput(w)
 	fs.Usage()
 }

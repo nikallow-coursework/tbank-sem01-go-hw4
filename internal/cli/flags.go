@@ -2,71 +2,75 @@ package cli
 
 import (
 	"flag"
+	"fmt"
 	"moodcover/internal/config"
 )
 
-type renderFlags struct {
-	width, height, symmetry int
-	iterations              int64
-	seed, bufferBudget      uint64
-	gamma, viewport         float64
+func registerRenderFlags(fs *flag.FlagSet, out *config.Overrides) config.Overrides {
+	values := config.Overrides{
+		Width:              fs.Int("width", 0, "Image width in pixels (`int`)"),
+		Height:             fs.Int("height", 0, "Image height in pixels (`int`)"),
+		Threads:            fs.Int("threads", 0, "Number of rendering workers (`int`)"),
+		Symmetry:           fs.Int("symmetry", 0, "Rotational symmetry level (`int`)"),
+		Iterations:         fs.Int64("iterations", 0, "Total rendering iterations (`int64`)"),
+		Seed:               fs.Uint64("seed", 0, "Random seed (`uint64`)"),
+		BufferBudgetBytes:  fs.Uint64("buffer-budget", 0, "Rendering buffer budget in bytes (`uint64`)"),
+		Gamma:              fs.Float64("gamma", 0, "Gamma correction (`float64`)"),
+		ViewportHalfExtent: fs.Float64("viewport", 0, "Viewport half extent (`float64`)"),
+	}
 
-	functions    []config.FunctionSpec
-	affineParams [][]float64
-}
-
-func (f *renderFlags) register(fs *flag.FlagSet) {
-	fs.IntVar(&f.width, "width", 0, "Image width")
-	fs.IntVar(&f.height, "height", 0, "Image height")
-	fs.IntVar(&f.symmetry, "symmetry", 0, "Rotational symmetry level")
-	fs.Int64Var(&f.iterations, "iterations", 0, "Total rendering iterations")
-	fs.Uint64Var(&f.seed, "seed", 0, "Random seed")
-	fs.Uint64Var(&f.bufferBudget, "buffer-budget", 0, "Rendering buffer budget in bytes")
-	fs.Float64Var(&f.gamma, "gamma", 0, "Gamma correction")
-	fs.Float64Var(&f.viewport, "viewport", 0, "Viewport half extent")
-
-	fs.Func("functions", "Variation names and weights (name:weight,...)", func(value string) error {
+	fs.Func("functions", "Variation names and weights (`name:weight,...`)", func(value string) error {
 		functions, err := parseFunctions(value)
 		if err != nil {
 			return err
 		}
 
-		f.functions = functions
+		out.Functions = functions
 		return nil
 	})
-
-	fs.Func("affine-params", "Affine coefficient rows (a,b,c,d,e,f;...)", func(value string) error {
+	fs.Func("affine-params", "Affine coefficient rows (`a,b,c,d,e,f;...`)", func(value string) error {
 		params, err := parseAffineParams(value)
 		if err != nil {
 			return err
 		}
 
-		f.affineParams = params
+		out.AffineParams = params
 		return nil
 	})
+
+	return values
 }
 
-func (f *renderFlags) applyOverride(out *config.Overrides, name string) {
+func applyRenderFlag(name string, values, out *config.Overrides) {
 	switch name {
 	case "width":
-		out.Width = &f.width
+		out.Width = values.Width
 	case "height":
-		out.Height = &f.height
+		out.Height = values.Height
+	case "threads":
+		out.Threads = values.Threads
 	case "symmetry":
-		out.Symmetry = &f.symmetry
+		out.Symmetry = values.Symmetry
 	case "iterations":
-		out.Iterations = &f.iterations
+		out.Iterations = values.Iterations
 	case "seed":
-		out.Seed = &f.seed
+		out.Seed = values.Seed
 	case "buffer-budget":
-		out.BufferBudgetBytes = &f.bufferBudget
+		out.BufferBudgetBytes = values.BufferBudgetBytes
 	case "gamma":
-		out.Gamma = &f.gamma
+		out.Gamma = values.Gamma
 	case "viewport":
-		out.ViewportHalfExtent = &f.viewport
-	case "functions":
-		out.Functions = f.functions
-	case "affine-params":
-		out.AffineParams = f.affineParams
+		out.ViewportHalfExtent = values.ViewportHalfExtent
 	}
+}
+
+func parseFlags(fs *flag.FlagSet, args []string) error {
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		return fmt.Errorf("unexpected argument %q", fs.Arg(0))
+	}
+
+	return nil
 }

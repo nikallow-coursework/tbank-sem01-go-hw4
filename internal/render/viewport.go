@@ -14,13 +14,8 @@ type viewport struct {
 
 // newViewport sets the mathematical half-extent along the shorter image dimension.
 // The aspect ratio determines the half-extent along the other dimension.
+// The image dimensions must have passed checkBuffers.
 func newViewport(w, h int, extent float64) (viewport, error) {
-	if w <= 0 || h <= 0 {
-		return viewport{}, errors.New("viewport dimensions must be positive")
-	}
-	if w > math.MaxInt/h {
-		return viewport{}, errors.New("viewport pixel count overflows int")
-	}
 	if extent <= 0 || math.IsNaN(extent) || math.IsInf(extent, 0) {
 		return viewport{}, errors.New("viewport half-extent must be finite and positive")
 	}

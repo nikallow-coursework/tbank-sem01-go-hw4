@@ -93,29 +93,25 @@ func TestViewportIndexNearExclusiveEdges(t *testing.T) {
 }
 
 func TestViewportIndexNearLargestWidth(t *testing.T) {
-	if math.MaxInt <= 1<<53 {
+	const width = math.MaxInt / histogramCellBytes
+	if width <= 1<<53 {
 		t.Skip("requires an int wider than float64's exact integer range")
 	}
 
-	v := requireViewport(t, math.MaxInt, 1, 1)
-	oneStepInside := math.Nextafter(1<<63, 0)
+	v := requireViewport(t, width, 1, 1)
+	oneStepInside := math.Nextafter(float64(width), 0)
 	twoStepsInside := math.Nextafter(oneStepInside, 0)
 
 	assertViewportIndex(t, v, flame.Point{X: oneStepInside}, 0, false)
-	assertViewportIndex(t, v, flame.Point{X: twoStepsInside}, math.MaxInt-1023, true)
+	assertViewportIndex(t, v, flame.Point{X: twoStepsInside}, width-31, true)
 }
 
-func TestNewViewportRejectsInvalidArguments(t *testing.T) {
+func TestNewViewportRejectsInvalidExtent(t *testing.T) {
 	tests := []struct {
 		name          string
 		width, height int
 		extent        float64
 	}{
-		{name: "zero width", width: 0, height: 2, extent: 1},
-		{name: "negative width", width: -1, height: 2, extent: 1},
-		{name: "zero height", width: 2, height: 0, extent: 1},
-		{name: "negative height", width: 2, height: -1, extent: 1},
-		{name: "pixel count overflow", width: math.MaxInt, height: 2, extent: 1},
 		{name: "zero extent", width: 2, height: 2, extent: 0},
 		{name: "negative extent", width: 2, height: 2, extent: -1},
 		{name: "NaN extent", width: 2, height: 2, extent: math.NaN()},

@@ -3,7 +3,6 @@ package cli
 import (
 	"errors"
 	"flag"
-	"fmt"
 	"io"
 	"moodcover/internal/config"
 )
@@ -16,67 +15,44 @@ type BatchArgs struct {
 	OutputDir   string
 }
 
-type batchFlags struct {
-	common      renderFlags
-	configPaths []string
-	threads     int
-	count       int
-	outputDir   string
-}
-
-func newBatchFlagSet() (*flag.FlagSet, *batchFlags) {
+func newBatchFlagSet(out *BatchArgs) (*flag.FlagSet, config.Overrides) {
 	fs := flag.NewFlagSet("mood-cover batch", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 
-	f := new(batchFlags)
-	f.common.register(fs)
-
-	fs.Func("config", "Path to a JSON configuration (repeatable)", func(path string) error {
+	values := registerRenderFlags(fs, &out.Overrides)
+	fs.Func("config", "JSON configuration `path` (repeatable)", func(path string) error {
 		if path == "" {
 			return errors.New("configuration path is empty")
 		}
 
-		f.configPaths = append(f.configPaths, path)
+		out.ConfigPaths = append(out.ConfigPaths, path)
 		return nil
 	})
-	fs.IntVar(&f.threads, "threads", 0, "Number of rendering workers")
-	fs.IntVar(&f.count, "count", 1, "Number of images per configuration")
-	fs.StringVar(&f.outputDir, "output-dir", "results", "Output directory for generated PNGs")
+	fs.IntVar(&out.Count, "count", 1, "Number of images per configuration")
+	fs.StringVar(&out.OutputDir, "output-dir", "results", "Output directory for generated PNGs")
 
-	return fs, f
+	return fs, values
 }
 
 // ParseBatch parses arguments for batch image generation.
 func ParseBatch(args []string) (BatchArgs, error) {
-	fs, f := newBatchFlagSet()
+	var out BatchArgs
+	fs, values := newBatchFlagSet(&out)
 
-	if err := fs.Parse(args); err != nil {
+	if err := parseFlags(fs, args); err != nil {
 		return BatchArgs{}, err
 	}
-	if fs.NArg() != 0 {
-		return BatchArgs{}, fmt.Errorf("unexpected argument %q", fs.Arg(0))
-	}
 
-	var overrides config.Overrides
-	fs.Visit(func(flag *flag.Flag) {
-		if flag.Name == "threads" {
-			overrides.Threads = &f.threads
-		} else {
-			f.common.applyOverride(&overrides, flag.Name)
-		}
+	fs.Visit(func(f *flag.Flag) {
+		applyRenderFlag(f.Name, &values, &out.Overrides)
 	})
 
-	return BatchArgs{
-		ConfigPaths: f.configPaths,
-		Overrides:   overrides,
-		Count:       f.count,
-		OutputDir:   f.outputDir,
-	}, nil
+	return out, nil
 }
 
 // PrintBatchHelp writes the batch command usage.
 func PrintBatchHelp(w io.Writer) {
-	fs, _ := newBatchFlagSet()
+	fs, _ := newBatchFlagSet(&BatchArgs{})
 	fs.SetOutput(w)
 	fs.Usage()
 }

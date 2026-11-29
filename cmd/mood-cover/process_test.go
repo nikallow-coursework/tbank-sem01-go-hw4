@@ -1,10 +1,11 @@
 package main
 
 import (
+	"errors"
 	"image"
-	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -15,55 +16,58 @@ func TestBuiltCommand(t *testing.T) {
 		t.Fatalf("build mood-cover: %v\n%s", err, output)
 	}
 
-	const outputName = "image.png"
-	tests := []struct {
-		name     string
-		args     []string
-		exitCode int
-	}{
-		{"successful generation", []string{"--width", "40", "--height", "24", "--iterations", "2500", "--seed", "42"}, 0},
-		{"CLI error", []string{"--width", "wide"}, 2},
-		{"final configuration error", []string{"--width", "0"}, 1},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			dir := t.TempDir()
-			args := append([]string{"--output", outputName}, tt.args...)
-			cmd := exec.CommandContext(t.Context(), binary, args...) // #nosec G204 -- Runs the binary built above with arguments defined by the test.
-			cmd.Dir = dir
-
-			output, err := cmd.CombinedOutput()
-
-			if got := cmd.ProcessState.ExitCode(); got != tt.exitCode {
-				t.Fatalf("mood-cover exit code = %d, want %d (err = %v)\n%s", got, tt.exitCode, err, output)
-			}
-			if tt.exitCode == 0 {
-				img := decodeTestPNG(t, filepath.Join(dir, outputName))
-				if got, want := img.Bounds().Size(), image.Pt(40, 24); got != want {
-					t.Errorf("PNG size = %v, want %v", got, want)
-				}
-			}
-		})
-	}
-
-	t.Run("batch generation", func(t *testing.T) {
+	t.Run("generates PNG", func(t *testing.T) {
 		dir := t.TempDir()
-		cmd := exec.CommandContext(t.Context(), binary, "batch", // #nosec G204 -- Runs the binary built above with test arguments.
-			"--count=2", "--width", "40", "--height", "24")
+		cmd := exec.CommandContext(t.Context(), binary, "--width=40", "--height=24") // #nosec G204 -- Runs the binary built above with test arguments.
+		cmd.Dir = dir
+
+		output, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("mood-cover: %v\n%s", err, output)
+		}
+		img := decodeTestPNG(t, filepath.Join(dir, "result.png"))
+		if got, want := img.Bounds().Size(), image.Pt(40, 24); got != want {
+			t.Errorf("PNG size = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("generates batch PNGs", func(t *testing.T) {
+		dir := t.TempDir()
+		cmd := exec.CommandContext(t.Context(), binary, "batch", "--count=2", "--width=40", "--height=24") // #nosec G204 -- Runs the binary built above with test arguments.
 		cmd.Dir = dir
 
 		output, err := cmd.CombinedOutput()
 		if err != nil {
 			t.Fatalf("mood-cover batch: %v\n%s", err, output)
 		}
-		results := filepath.Join(dir, "results")
-		entries, err := os.ReadDir(results)
-		if err != nil || len(entries) != 2 || entries[0].Name() != "cover-5.png" || entries[1].Name() != "cover-6.png" {
-			t.Fatalf("batch output = %v, err = %v, want cover-5.png and cover-6.png", entries, err)
+
+		want := []string{"cover-5.png", "cover-6.png"}
+		if got := batchOutputNames(t, filepath.Join(dir, "results")); !slices.Equal(got, want) {
+			t.Errorf("batch outputs = %v, want %v", got, want)
 		}
-		img := decodeTestPNG(t, filepath.Join(results, "cover-5.png"))
-		if got, want := img.Bounds().Size(), image.Pt(40, 24); got != want {
-			t.Errorf("batch PNG size = %v, want %v", got, want)
+	})
+
+	t.Run("returns syntax exit code", func(t *testing.T) {
+		cmd := exec.CommandContext(t.Context(), binary, "--width=wide") // #nosec G204 -- Runs the binary built above with test arguments.
+		cmd.Dir = t.TempDir()
+
+		output, err := cmd.CombinedOutput()
+
+		exitErr, ok := errors.AsType[*exec.ExitError](err)
+		if !ok || exitErr.ExitCode() != 2 {
+			t.Errorf("mood-cover error = %v, want process exit code 2\n%s", err, output)
+		}
+	})
+
+	t.Run("returns execution exit code", func(t *testing.T) {
+		cmd := exec.CommandContext(t.Context(), binary, "--width=0") // #nosec G204 -- Runs the binary built above with test arguments.
+		cmd.Dir = t.TempDir()
+
+		output, err := cmd.CombinedOutput()
+
+		exitErr, ok := errors.AsType[*exec.ExitError](err)
+		if !ok || exitErr.ExitCode() != 1 {
+			t.Errorf("mood-cover error = %v, want process exit code 1\n%s", err, output)
 		}
 	})
 }

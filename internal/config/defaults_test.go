@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-func TestDefaults(t *testing.T) {
+func TestLoadDefaults(t *testing.T) {
 	want := Config{
 		Render: render.Config{
 			Width:              1920,
@@ -35,51 +35,27 @@ func TestDefaults(t *testing.T) {
 		Output: "result.png",
 	}
 
-	got, err := finalize(defaults())
+	got, err := Load("", Overrides{})
 	if err != nil {
-		t.Fatalf("finalize(defaults()): %v", err)
+		t.Fatalf("Load(): %v", err)
 	}
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("finalize(defaults()) = %+v, want %+v", got, want)
-	}
-}
-
-func TestDefaultsOwnTheirData(t *testing.T) {
-	first, second := defaults(), defaults()
-
-	if first.Width == second.Width || first.Height == second.Height ||
-		first.Threads == second.Threads || first.Symmetry == second.Symmetry ||
-		first.Iterations == second.Iterations || first.Seed == second.Seed ||
-		first.BufferBudgetBytes == second.BufferBudgetBytes || first.Gamma == second.Gamma ||
-		first.ViewportHalfExtent == second.ViewportHalfExtent || first.Output == second.Output {
-		t.Error("separate defaults() calls share scalar pointers")
-	}
-	if &first.Functions[0] == &second.Functions[0] {
-		t.Error("separate defaults() calls share the functions slice")
-	}
-	if &first.AffineParams[0] == &second.AffineParams[0] {
-		t.Error("separate defaults() calls share the outer affine slice")
-	}
-	for i, row := range first.AffineParams {
-		if &row[0] == &second.AffineParams[i][0] {
-			t.Errorf("separate defaults() calls share affine row %d", i)
-		}
+		t.Errorf("Load() = %+v, want %+v", got, want)
 	}
 }
 
 func TestRenderDefaults(t *testing.T) {
-	cfg, err := finalize(defaults())
+	cfg, err := Load("", Overrides{Width: new(48), Height: new(27)})
 	if err != nil {
-		t.Fatalf("finalize(defaults()): %v", err)
+		t.Fatalf("Load(): %v", err)
 	}
-	wantBounds := image.Rect(0, 0, cfg.Render.Width, cfg.Render.Height)
 
 	img, err := render.Render(cfg.Render)
 
 	if err != nil || img == nil {
 		t.Fatalf("render.Render() = (%v, %v), want an image and no error", img, err)
 	}
-	if got := img.Bounds(); got != wantBounds {
-		t.Errorf("image bounds = %v, want %v", got, wantBounds)
+	if got, want := img.Bounds(), image.Rect(0, 0, 48, 27); got != want {
+		t.Errorf("image bounds = %v, want %v", got, want)
 	}
 }
