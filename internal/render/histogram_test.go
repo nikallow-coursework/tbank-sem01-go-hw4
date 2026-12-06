@@ -28,3 +28,16 @@ func TestHistogramAdd(t *testing.T) {
 		t.Errorf("histogram = %+v, want %+v", h, want)
 	}
 }
+
+func TestHistogramMerge(t *testing.T) {
+	h := histogram{{hits: 2, red: 1, green: 2, blue: 3}, {}}
+	other := histogram{{hits: 3, red: 4, green: 5, blue: 6}, {hits: 1, red: 7, green: 8, blue: 9}}
+	original := slices.Clone(other)
+	want := histogram{{hits: 5, red: 5, green: 7, blue: 9}, {hits: 1, red: 7, green: 8, blue: 9}}
+
+	h.merge(other)
+
+	if !slices.Equal(h, want) || !slices.Equal(other, original) {
+		t.Errorf("merge = %+v, source = %+v", h, other)
+	}
+}

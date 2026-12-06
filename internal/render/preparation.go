@@ -29,10 +29,6 @@ func prepare(cfg Config) (*prepared, error) {
 		return nil, err
 	}
 
-	if cfg.Threads != 1 {
-		return nil, errors.New("only single-threaded rendering is supported")
-	}
-
 	if cfg.Gamma <= 0 || math.IsNaN(cfg.Gamma) || math.IsInf(cfg.Gamma, 0) {
 		return nil, errors.New("gamma must be finite and positive")
 	}

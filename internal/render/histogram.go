@@ -21,3 +21,15 @@ func (h histogram) add(index int, rgb flame.RGB) {
 	c.green += rgb.G
 	c.blue += rgb.B
 }
+
+// merge accumulates another histogram of the same size into h.
+func (h histogram) merge(other histogram) {
+	for i, src := range other {
+		dst := &h[i]
+
+		dst.hits += src.hits
+		dst.red += src.red
+		dst.green += src.green
+		dst.blue += src.blue
+	}
+}
