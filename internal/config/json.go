@@ -7,14 +7,20 @@ import (
 	"io"
 )
 
+type rawFunction struct {
+	Name   *string  `json:"name"`
+	Weight *float64 `json:"weight"`
+}
+
 func decodeJSON(r io.Reader) (Overrides, error) {
 	decoder := json.NewDecoder(r)
 	decoder.DisallowUnknownFields()
 
-	// Decode affine coefficients as pointers to distinguish null from zero.
+	// Decode functions and affine coefficients via pointers to distinguish missing or null from zero values.
 	var raw *struct {
 		Overrides
-		AffineParams [][]*float64 `json:"affine_params"`
+		Functions    []*rawFunction `json:"functions"`
+		AffineParams [][]*float64   `json:"affine_params"`
 	}
 
 	if err := decoder.Decode(&raw); err != nil {
@@ -34,6 +40,27 @@ func decodeJSON(r io.Reader) (Overrides, error) {
 	}
 
 	layer := raw.Overrides
+
+	if raw.Functions != nil {
+		layer.Functions = make([]FunctionSpec, len(raw.Functions))
+
+		for i, fn := range raw.Functions {
+			if fn == nil {
+				return Overrides{}, fmt.Errorf("functions[%d]: expected an object", i)
+			}
+			if fn.Name == nil {
+				return Overrides{}, fmt.Errorf("functions[%d].name: expected a string", i)
+			}
+			if fn.Weight == nil {
+				return Overrides{}, fmt.Errorf("functions[%d].weight: expected a number", i)
+			}
+
+			layer.Functions[i] = FunctionSpec{
+				Name:   *fn.Name,
+				Weight: *fn.Weight,
+			}
+		}
+	}
 
 	if raw.AffineParams != nil {
 		layer.AffineParams = make([][]float64, len(raw.AffineParams))

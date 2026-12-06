@@ -6,10 +6,9 @@ import (
 )
 
 func TestLoadDefaults(t *testing.T) {
-	path := writeJSONConfig(t, `{"preset":"energy"}`)
-	chill, err := Load(path, Overrides{Preset: new("chill")})
+	chill, err := resolve(Overrides{Preset: new("energy")}, Overrides{Preset: new("chill")})
 	if err != nil {
-		t.Fatalf("Load() switching to chill: %v", err)
+		t.Fatalf("resolve() switching to chill: %v", err)
 	}
 	warm, err := paletteByName("warm")
 	if err != nil {

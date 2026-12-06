@@ -3,6 +3,7 @@ package config
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -49,6 +50,90 @@ func TestDecodeJSONRejectsUnknownFields(t *testing.T) {
 			t.Errorf("decodeJSON(%q) succeeded, want an unknown field error", input)
 		}
 	}
+}
+
+func TestDecodeJSONFunctionsValidation(t *testing.T) {
+	tests := []struct {
+		name  string
+		input string
+		want  []string
+	}{
+		{
+			name:  "null element",
+			input: `{"functions":[{"name":"linear","weight":1},null]}`,
+			want:  []string{"functions[1]"},
+		},
+		{
+			name:  "missing name",
+			input: `{"functions":[{"weight":1}]}`,
+			want:  []string{"functions[0]", "name"},
+		},
+		{
+			name:  "null name",
+			input: `{"functions":[{"name":null,"weight":1}]}`,
+			want:  []string{"functions[0]", "name"},
+		},
+		{
+			name:  "missing weight",
+			input: `{"functions":[{"name":"linear"}]}`,
+			want:  []string{"functions[0]", "weight"},
+		},
+		{
+			name:  "null weight",
+			input: `{"functions":[{"name":"linear","weight":null}]}`,
+			want:  []string{"functions[0]", "weight"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := decodeJSON(strings.NewReader(tt.input))
+			if err == nil {
+				t.Fatalf("decodeJSON(%q) succeeded, want an error", tt.input)
+			}
+
+			for _, substr := range tt.want {
+				if !strings.Contains(err.Error(), substr) {
+					t.Errorf("decodeJSON(%q) error = %v, want substring %q", tt.input, err, substr)
+				}
+			}
+		})
+	}
+}
+
+func TestDecodeJSONFunctionsSemantics(t *testing.T) {
+	t.Run("absent and null mean no override", func(t *testing.T) {
+		for _, input := range []string{`{}`, `{"functions":null}`} {
+			layer, err := decodeJSON(strings.NewReader(input))
+			if err != nil {
+				t.Fatalf("decodeJSON(%q): %v", input, err)
+			}
+			if layer.Functions != nil {
+				t.Errorf("decodeJSON(%q).Functions = %#v, want nil", input, layer.Functions)
+			}
+		}
+	})
+
+	t.Run("empty array is explicit empty slice", func(t *testing.T) {
+		layer, err := decodeJSON(strings.NewReader(`{"functions":[]}`))
+		if err != nil {
+			t.Fatalf("decodeJSON(): %v", err)
+		}
+		if layer.Functions == nil || len(layer.Functions) != 0 {
+			t.Errorf("Functions = %#v, want non-nil empty slice", layer.Functions)
+		}
+	})
+
+	t.Run("explicit zero values are preserved", func(t *testing.T) {
+		layer, err := decodeJSON(strings.NewReader(`{"functions":[{"name":"","weight":0}]}`))
+		if err != nil {
+			t.Fatalf("decodeJSON(): %v", err)
+		}
+		want := []FunctionSpec{{Name: "", Weight: 0}}
+		if !slices.Equal(layer.Functions, want) {
+			t.Errorf("Functions = %+v, want %+v", layer.Functions, want)
+		}
+	})
 }
 
 func TestLoadWrapsJSONTypeError(t *testing.T) {
