@@ -1,11 +1,39 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"moodcover/internal/config"
 	"strconv"
 	"strings"
 )
+
+func parseThreads(value string) ([]int, error) {
+	entries := strings.Split(value, ",")
+	threads := make([]int, 0, len(entries))
+	seen := make(map[int]bool, len(entries))
+
+	for _, entry := range entries {
+		count, err := strconv.Atoi(strings.TrimSpace(entry))
+		if err != nil {
+			return nil, fmt.Errorf("threads: invalid worker count %q: %w", entry, err)
+		}
+		if count <= 0 {
+			return nil, fmt.Errorf("threads: worker count must be positive, got %d", count)
+		}
+		if seen[count] {
+			return nil, fmt.Errorf("threads: duplicate worker count %d", count)
+		}
+
+		seen[count] = true
+		threads = append(threads, count)
+	}
+	if !seen[1] {
+		return nil, errors.New("threads must include the baseline worker count 1")
+	}
+
+	return threads, nil
+}
 
 func parseFunctions(value string) ([]config.FunctionSpec, error) {
 	value = strings.TrimSpace(value)

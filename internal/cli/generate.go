@@ -58,7 +58,8 @@ func ParseGenerate(args []string) (GenerateArgs, error) {
 func PrintGenerateHelp(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "Generate a fractal flame PNG. All flags are optional.\n"+
 		"Command-line flags override JSON settings, which override built-in defaults.\n"+
-		"Use mood-cover batch --help for batch image generation.")
+		"Use mood-cover batch --help for batch image generation.\n"+
+		"Use mood-cover benchmark --help for rendering benchmarks.")
 
 	fs, _ := newGenerateFlagSet(&GenerateArgs{})
 	fs.SetOutput(w)

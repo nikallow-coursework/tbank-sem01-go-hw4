@@ -20,13 +20,25 @@ func run(args []string, stdout, stderr io.Writer) int {
 	var parseErr error
 	var printHelp func(io.Writer)
 
-	if len(args) > 0 && args[0] == "batch" {
+	var command string
+	if len(args) > 0 {
+		command = args[0]
+	}
+
+	switch command {
+	case "batch":
 		batch, err := cli.ParseBatch(args[1:])
 		if err == nil {
 			return reportError(stderr, runBatch(batch, logger), 1)
 		}
 		parseErr, printHelp = err, cli.PrintBatchHelp
-	} else {
+	case "benchmark":
+		benchmark, err := cli.ParseBenchmark(args[1:])
+		if err == nil {
+			return reportError(stderr, runBenchmark(benchmark, logger), 1)
+		}
+		parseErr, printHelp = err, cli.PrintBenchmarkHelp
+	default:
 		generate, err := cli.ParseGenerate(args)
 		if err == nil {
 			return reportError(stderr, runGenerate(generate, logger), 1)

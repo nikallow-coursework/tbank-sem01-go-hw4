@@ -19,7 +19,9 @@ func TestRunHelp(t *testing.T) {
 		want string
 	}{
 		{"generate", []string{"--help"}, "Usage of mood-cover:"},
+		{"benchmark help hint", []string{"--help"}, "benchmark --help"},
 		{"batch", []string{"batch", "-h"}, "Usage of mood-cover batch:"},
+		{"benchmark", []string{"benchmark", "-h"}, "Usage of mood-cover benchmark:"},
 	}
 
 	for _, tt := range tests {
