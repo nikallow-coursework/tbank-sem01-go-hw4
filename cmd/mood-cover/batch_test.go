@@ -170,9 +170,7 @@ func TestRunBatchOverwritesCollidingOutputs(t *testing.T) {
 		OutputDir:   filepath.Join(dir, "results"),
 	}
 
-	err := runBatch(args, slog.New(slog.DiscardHandler))
-
-	if err != nil {
+	if err := runBatch(args, slog.New(slog.DiscardHandler)); err != nil {
 		t.Fatalf("runBatch(): %v", err)
 	}
 

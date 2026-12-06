@@ -150,6 +150,7 @@ func TestRenderPresets(t *testing.T) {
 				t.Errorf("size and iterations = %dx%d, %d, want 1920x1080, 5000000", r.Width, r.Height, r.Iterations)
 			}
 
+			r.Width, r.Height, r.Iterations = 320, 180, 10_000
 			if _, err := render.Render(r); err != nil {
 				t.Fatalf("render.Render(): %v", err)
 			}

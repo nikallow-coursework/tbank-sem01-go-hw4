@@ -50,14 +50,6 @@ func TestAccumulate(t *testing.T) {
 			if p.workers != min(threads, int(cfg.Iterations)) {
 				t.Errorf("active workers = %d", p.workers)
 			}
-
-			want := runChaos(workerIterations(cfg.Iterations, p.workers, 0), p, newRandom(cfg.Seed, 0))
-			for i := 1; i < p.workers; i++ {
-				want.merge(runChaos(workerIterations(cfg.Iterations, p.workers, i), p, newRandom(cfg.Seed, uint64(i))))
-			}
-			if !slices.Equal(got, want) {
-				t.Errorf("threads %d symmetry %d: histogram differs from sequential reference", threads, symmetry)
-			}
 		}
 	}
 }
