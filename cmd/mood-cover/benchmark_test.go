@@ -21,21 +21,24 @@ func TestRunBenchmark(t *testing.T) {
 	}
 	outputDir := filepath.Join("nested", "results")
 	args := []string{
-		"benchmark", "--config=config.json", "--threads=4,1,2", "--repeats=3",
+		"benchmark", "--config=config.json", "--threads=4,1,2,8", "--repeats=3",
 		"--output=" + filepath.Join(outputDir, "benchmark.md"),
 	}
 	var stdout, stderr bytes.Buffer
 
-	code := run(args, &stdout, &stderr)
-
-	if code != 0 || stdout.Len() != 0 {
-		t.Fatalf("run() = %d, stdout = %q, stderr = %q, want success", code, stdout.String(), stderr.String())
+	for range 2 {
+		stdout.Reset()
+		stderr.Reset()
+		code := run(args, &stdout, &stderr)
+		if code != 0 || stdout.Len() != 0 {
+			t.Fatalf("run() = %d, stdout = %q, stderr = %q, want success", code, stdout.String(), stderr.String())
+		}
 	}
 	entries, err := os.ReadDir(outputDir)
-	if err != nil || len(entries) != 4 {
-		t.Fatalf("output entries = %v, error = %v, want three PNGs and a report", entries, err)
+	if err != nil || len(entries) != 5 {
+		t.Fatalf("output entries = %v, error = %v, want four PNGs and a report", entries, err)
 	}
-	for _, file := range []string{"benchmark-4-threads.png", "benchmark-1-threads.png", "benchmark-2-threads.png"} {
+	for _, file := range []string{"benchmark-4-threads.png", "benchmark-1-threads.png", "benchmark-2-threads.png", "benchmark-8-threads.png"} {
 		img := decodeTestPNG(t, filepath.Join(outputDir, file))
 		if got := img.Bounds().Size(); got != image.Pt(24, 16) {
 			t.Errorf("%s size = %v, want 24x16", file, got)
@@ -53,62 +56,13 @@ func TestRunBenchmark(t *testing.T) {
 	four := strings.Index(text, "(benchmark-4-threads.png)")
 	one := strings.Index(text, "(benchmark-1-threads.png)")
 	two := strings.Index(text, "(benchmark-2-threads.png)")
-	if four < 0 || four >= one || one >= two || !strings.Contains(text, "Seed: 42") {
-		t.Errorf("report should list modes in order 4,1,2 with seed 42:\n%s", text)
+	eight := strings.Index(text, "(benchmark-8-threads.png)")
+	if four < 0 || four >= one || one >= two || two >= eight || !strings.Contains(text, "Seed: 42") {
+		t.Errorf("report should list modes in order 4,1,2,8 with seed 42:\n%s", text)
 	}
 }
 
-func TestRunBenchmarkPreflightConflict(t *testing.T) {
-	dir := t.TempDir()
-	t.Chdir(dir)
-	if err := os.WriteFile("config.json", []byte(`{"width": 8, "height": 8, "iterations": 8}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	for _, kind := range []string{"file", "directory", "dangling symlink"} {
-		t.Run(kind, func(t *testing.T) {
-			outputDir := t.TempDir()
-			conflict := filepath.Join(outputDir, "benchmark-2-threads.png")
-			switch kind {
-			case "file":
-				if err := os.WriteFile(conflict, []byte("existing"), 0o600); err != nil {
-					t.Fatal(err)
-				}
-			case "directory":
-				if err := os.Mkdir(conflict, 0o750); err != nil {
-					t.Fatal(err)
-				}
-			case "dangling symlink":
-				if err := os.Symlink("missing.png", conflict); err != nil {
-					t.Skipf("symlink unavailable: %v", err)
-				}
-			}
-			var stderr bytes.Buffer
-
-			code := run([]string{
-				"benchmark", "--config=config.json", "--threads=1,2", "--repeats=1",
-				"--output=" + filepath.Join(outputDir, "benchmark.md"),
-			}, io.Discard, &stderr)
-
-			if code != 1 || !strings.Contains(stderr.String(), "benchmark-2-threads.png") ||
-				strings.Contains(stderr.String(), "Benchmark mode started") {
-				t.Errorf("run() = %d, stderr = %q, want conflict before rendering", code, stderr.String())
-			}
-			entries, err := os.ReadDir(outputDir)
-			if err != nil || len(entries) != 1 || entries[0].Name() != filepath.Base(conflict) {
-				t.Fatalf("outputs after conflict = %v, error = %v, want only original entry", entries, err)
-			}
-			if kind == "file" {
-				data, err := fs.ReadFile(os.DirFS(outputDir), filepath.Base(conflict))
-				if err != nil || string(data) != "existing" {
-					t.Errorf("existing file = (%q, %v), want unmodified contents", data, err)
-				}
-			}
-		})
-	}
-}
-
-func TestRunBenchmarkRollback(t *testing.T) {
+func TestRunBenchmarkKeepsOutputsBeforeError(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
 	// A 12x8 render uses 3456 buffer bytes for one worker and 6528 for two.
@@ -134,8 +88,8 @@ func TestRunBenchmarkRollback(t *testing.T) {
 		t.Errorf("run() = %d, stderr = %q, want a saved PNG followed by a budget error", code, stderr.String())
 	}
 	entries, err := os.ReadDir("results")
-	if err != nil || len(entries) != 1 || entries[0].Name() != "keep.txt" {
-		t.Errorf("outputs after rollback = %v, error = %v, want only the unrelated file", entries, err)
+	if err != nil || len(entries) != 2 || entries[0].Name() != "benchmark-1-threads.png" || entries[1].Name() != "keep.txt" {
+		t.Errorf("outputs after failure = %v, error = %v, want the first PNG and the unrelated file", entries, err)
 	}
 }
 

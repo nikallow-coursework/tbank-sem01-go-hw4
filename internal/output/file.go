@@ -5,30 +5,21 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 )
 
-// WriteNew creates and closes a new file, removing it if writing or closing fails.
-// The parent directory must exist. The callback writes synchronously and
-// must return write errors without closing or retaining the writer.
-func WriteNew(path string, write func(io.Writer) error) error {
-	return writeNew(path, "output file", write)
-}
+// WriteFile creates parent directories and writes a file, replacing its previous contents.
+// The callback must return write errors without closing or retaining the writer.
+func WriteFile(path string, write func(io.Writer) error) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		return fmt.Errorf("create output directory: %w", err)
+	}
 
-func writeNew(path, kind string, write func(io.Writer) error) error {
-	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // #nosec G304 -- Only creates a new file at the caller's chosen path.
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600) // #nosec G304 -- Writes to the caller's chosen output path.
 	if err != nil {
-		return fmt.Errorf("create %s: %w", kind, err)
+		return fmt.Errorf("create output file: %w", err)
 	}
 
 	writeErr := write(file)
-	closeErr := file.Close()
-	if writeErr == nil && closeErr == nil {
-		return nil
-	}
-
-	if removeErr := os.Remove(path); removeErr != nil {
-		return errors.Join(writeErr, closeErr, fmt.Errorf("remove incomplete output: %w", removeErr))
-	}
-
-	return errors.Join(writeErr, closeErr)
+	return errors.Join(writeErr, file.Close())
 }

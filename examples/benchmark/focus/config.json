@@ -1,0 +1,28 @@
+{
+  "preset": "focus",
+  "width": 1920,
+  "height": 1080,
+  "iterations": 5000000,
+  "threads": 1,
+  "seed": 5,
+  "gamma": 2.2,
+  "symmetry": 1,
+  "viewport_half_extent": 1.25,
+  "buffer_budget_bytes": 1073741824,
+  "palette": "pastel",
+  "functions": [
+    {"name": "linear", "weight": 1.0},
+    {"name": "linear", "weight": 1.0},
+    {"name": "linear", "weight": 1.0},
+    {"name": "linear", "weight": 1.0},
+    {"name": "linear", "weight": 1.0}
+  ],
+  "affine_params": [
+    [0.3333333333333333, 0.0, -0.75, 0.0, 0.3333333333333333, 0.0],
+    [0.3333333333333333, 0.0, 0.0, 0.0, 0.3333333333333333, 0.75],
+    [0.3333333333333333, 0.0, 0.75, 0.0, 0.3333333333333333, 0.0],
+    [0.3333333333333333, 0.0, 0.0, 0.0, 0.3333333333333333, -0.75],
+    [0.3333333333333333, 0.0, 0.0, 0.0, 0.3333333333333333, 0.0]
+  ],
+  "output": "result.png"
+}

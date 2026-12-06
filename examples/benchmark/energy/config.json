@@ -1,0 +1,26 @@
+{
+  "preset": "energy",
+  "width": 1920,
+  "height": 1080,
+  "iterations": 5000000,
+  "threads": 1,
+  "seed": 5,
+  "gamma": 2.2,
+  "symmetry": 1,
+  "viewport_half_extent": 1.25,
+  "buffer_budget_bytes": 1073741824,
+  "palette": "cold",
+  "functions": [
+    {"name": "swirl", "weight": 1.0},
+    {"name": "swirl", "weight": 1.0},
+    {"name": "linear", "weight": 0.65},
+    {"name": "sinusoidal", "weight": 0.4}
+  ],
+  "affine_params": [
+    [0.65, 0.0, 0.48, 0.0, 0.65, 0.12],
+    [0.64, 0.0, -0.48, 0.0, 0.64, -0.12],
+    [0.48, -0.21, 0.18, 0.21, 0.48, -0.48],
+    [0.55, 0.0, 0.0, 0.0, 0.55, 0.55]
+  ],
+  "output": "result.png"
+}
