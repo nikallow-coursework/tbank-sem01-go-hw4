@@ -42,7 +42,7 @@ type Overrides struct {
 
 // Load combines defaults, an optional JSON file and CLI overrides.
 func Load(path string, cli Overrides) (Config, error) {
-	in := defaults()
+	var file Overrides
 
 	if path != "" {
 		data, err := os.ReadFile(path) // #nosec G304 -- The caller chooses the local JSON configuration file.
@@ -50,25 +50,15 @@ func Load(path string, cli Overrides) (Config, error) {
 			return Config{}, fmt.Errorf("read config: %w", err)
 		}
 
-		layer, err := decodeJSON(bytes.NewReader(data))
+		file, err = decodeJSON(bytes.NewReader(data))
 		if err != nil {
 			return Config{}, fmt.Errorf("decode config %q: %w", path, err)
 		}
-
-		in, err = applyLayer(in, layer)
-		if err != nil {
-			return Config{}, fmt.Errorf("apply config %q: %w", path, err)
-		}
 	}
 
-	in, err := applyLayer(in, cli)
-	if err != nil {
-		return Config{}, fmt.Errorf("apply CLI overrides: %w", err)
-	}
-
-	cfg, err := finalize(in)
+	cfg, err := resolve(file, cli)
 	if err != nil && path != "" {
-		return Config{}, fmt.Errorf("combine config %q with overrides: %w", path, err)
+		return Config{}, fmt.Errorf("config %q: %w", path, err)
 	}
 
 	return cfg, err

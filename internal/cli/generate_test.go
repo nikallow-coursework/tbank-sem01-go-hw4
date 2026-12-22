@@ -242,14 +242,24 @@ func TestPrintGenerateHelp(t *testing.T) {
 
 	PrintGenerateHelp(&buf)
 
+	help := buf.String()
 	for _, want := range []string{
 		"-width int", "-iterations int64", "-seed uint64", "-buffer-budget uint64",
 		"-gamma float64", "-viewport float64", "-output path", "-palette name", "-preset name",
 		"-functions name:weight,...", "-affine-params a,b,c,d,e,f;...",
 	} {
-		if !strings.Contains(buf.String(), want+"\n") {
+		if !strings.Contains(help, want+"\n") {
 			t.Errorf("help is missing %q", want)
 		}
+	}
+
+	wantPresets := "(" + strings.Join(config.PresetNames(), ", ") + ")"
+	if !strings.Contains(help, wantPresets) {
+		t.Errorf("help is missing preset names %q", wantPresets)
+	}
+	wantPalettes := "(" + strings.Join(config.PaletteNames(), ", ") + ")"
+	if !strings.Contains(help, wantPalettes) {
+		t.Errorf("help is missing palette names %q", wantPalettes)
 	}
 }
 

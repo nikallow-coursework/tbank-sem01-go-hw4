@@ -15,7 +15,7 @@ import (
 func TestRunGeneratesPNGFromJSONAndCLI(t *testing.T) {
 	dir := t.TempDir()
 	configPath := filepath.Join(dir, "config.json")
-	path := filepath.Join(dir, "image.png")
+	path := filepath.Join(dir, "nested", "image.png")
 	const input = `{"width":100,"height":32,"iterations":5000,"seed":42,"symmetry":2,"threads":1}`
 	if err := os.WriteFile(configPath, []byte(input), 0o600); err != nil {
 		t.Fatalf("write test configuration: %v", err)
@@ -52,7 +52,6 @@ func TestRunRejectsInvalidOutput(t *testing.T) {
 	}{
 		{"wrong extension", filepath.Join(dir, "image.jpg"), "must have a .png extension"},
 		{"trailing separator", filepath.Join(dir, "image.png") + string(filepath.Separator), "must have a .png extension"},
-		{"missing parent", filepath.Join(dir, "missing", "image.png"), "create PNG"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -67,48 +66,6 @@ func TestRunRejectsInvalidOutput(t *testing.T) {
 				t.Errorf("output path after failure: %v, want fs.ErrNotExist", err)
 			}
 		})
-	}
-}
-
-func TestRunPreservesUnresolvableOutputPath(t *testing.T) {
-	dir := t.TempDir()
-	parent := dir + "/missing/.."
-	if _, err := os.Stat(parent); err == nil {
-		t.Skip("the filesystem resolves the path lexically")
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		t.Fatalf("stat of unresolvable parent: %v", err)
-	}
-	path := parent + "/image.png"
-	var stdout, stderr bytes.Buffer
-
-	code := run([]string{"--output", path, "--width", "40", "--height", "24"}, &stdout, &stderr)
-
-	if code != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "create PNG") || !strings.Contains(stderr.String(), path) {
-		t.Errorf("run() = %d, stdout = %q, stderr = %q, want a file error for %q", code, stdout.String(), stderr.String(), path)
-	}
-	entries, err := os.ReadDir(dir)
-	if err != nil || len(entries) != 0 {
-		t.Errorf("directory after failed generation = %v, err = %v, want empty directory", entries, err)
-	}
-}
-
-func TestRunRejectsOverwrite(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "image.png")
-	const original = "keep these bytes"
-	if err := os.WriteFile(path, []byte(original), 0o600); err != nil {
-		t.Fatalf("write existing output: %v", err)
-	}
-	var stdout, stderr bytes.Buffer
-
-	code := run([]string{"--output", path, "--width", "40", "--height", "24"}, &stdout, &stderr)
-
-	if code != 1 || !strings.Contains(stderr.String(), "create PNG") {
-		t.Errorf("run() = %d, stderr = %q, want status 1 and a PNG creation error", code, stderr.String())
-	}
-	data, err := os.ReadFile(path) // #nosec G304 -- Reads the existing output under t.TempDir.
-	if err != nil || string(data) != original {
-		t.Errorf("existing file = %q, err = %v, want %q", data, err, original)
 	}
 }
 

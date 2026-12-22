@@ -79,13 +79,23 @@ func TestPrintBatchHelp(t *testing.T) {
 
 	PrintBatchHelp(&buf)
 
-	fields := strings.Fields(buf.String())
+	help := buf.String()
+	fields := strings.Fields(help)
 	for _, name := range []string{"-config", "-count", "-output-dir", "-threads", "-seed", "-width", "-preset"} {
 		if !slices.Contains(fields, name) {
-			t.Errorf("batch help is missing %s: %s", name, buf.String())
+			t.Errorf("batch help is missing %s: %s", name, help)
 		}
 	}
 	if slices.Contains(fields, "-output") {
-		t.Errorf("batch help contains unsupported -output: %s", buf.String())
+		t.Errorf("batch help contains unsupported -output: %s", help)
+	}
+
+	wantPresets := "(" + strings.Join(config.PresetNames(), ", ") + ")"
+	if !strings.Contains(help, wantPresets) {
+		t.Errorf("batch help is missing preset names %q", wantPresets)
+	}
+	wantPalettes := "(" + strings.Join(config.PaletteNames(), ", ") + ")"
+	if !strings.Contains(help, wantPalettes) {
+		t.Errorf("batch help is missing palette names %q", wantPalettes)
 	}
 }

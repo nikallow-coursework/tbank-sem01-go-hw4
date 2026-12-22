@@ -18,7 +18,7 @@ func TestBuiltCommand(t *testing.T) {
 
 	t.Run("generates PNG", func(t *testing.T) {
 		dir := t.TempDir()
-		cmd := exec.CommandContext(t.Context(), binary, "--width=40", "--height=24") // #nosec G204 -- Runs the binary built above with test arguments.
+		cmd := exec.CommandContext(t.Context(), binary, "--width=40", "--height=24", "--iterations=10000") // #nosec G204 -- Runs the binary built above with test arguments.
 		cmd.Dir = dir
 
 		output, err := cmd.CombinedOutput()
@@ -33,7 +33,7 @@ func TestBuiltCommand(t *testing.T) {
 
 	t.Run("generates batch PNGs", func(t *testing.T) {
 		dir := t.TempDir()
-		cmd := exec.CommandContext(t.Context(), binary, "batch", "--count=2", "--width=40", "--height=24") // #nosec G204 -- Runs the binary built above with test arguments.
+		cmd := exec.CommandContext(t.Context(), binary, "batch", "--count=2", "--width=40", "--height=24", "--iterations=10000") // #nosec G204 -- Runs the binary built above with test arguments.
 		cmd.Dir = dir
 
 		output, err := cmd.CombinedOutput()

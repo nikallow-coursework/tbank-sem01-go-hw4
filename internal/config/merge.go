@@ -7,6 +7,21 @@ import (
 	"moodcover/internal/render"
 )
 
+// resolve combines built-in defaults, file overrides, and CLI overrides into a Config.
+func resolve(file, cli Overrides) (Config, error) {
+	in, err := applyLayer(defaults(), file)
+	if err != nil {
+		return Config{}, fmt.Errorf("apply config: %w", err)
+	}
+
+	in, err = applyLayer(in, cli)
+	if err != nil {
+		return Config{}, fmt.Errorf("apply CLI overrides: %w", err)
+	}
+
+	return finalize(in)
+}
+
 // merge borrows the selected pointers and slices.
 // Treat their data as read-only while assembling the configuration through finalize.
 func merge(base, layer Overrides) Overrides {

@@ -159,32 +159,7 @@ func TestRunBatchKeepsOutputsBeforeError(t *testing.T) {
 	}
 }
 
-func TestRunBatchStopsAtExistingFile(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "cover-6.png")
-	const original = "keep these bytes"
-	if err := os.WriteFile(path, []byte(original), 0o600); err != nil {
-		t.Fatalf("write existing output: %v", err)
-	}
-	args := cli.BatchArgs{Count: 3, OutputDir: dir, Overrides: config.Overrides{Width: new(40), Height: new(24)}}
-
-	err := runBatch(args, slog.New(slog.DiscardHandler))
-
-	if !errors.Is(err, fs.ErrExist) || !strings.Contains(err.Error(), "create PNG") {
-		t.Errorf("runBatch() error = %v, want collision during PNG creation", err)
-	}
-	data, err := os.ReadFile(path) // #nosec G304 -- Reads the existing output under t.TempDir.
-	if err != nil || string(data) != original {
-		t.Errorf("existing output = %q, err = %v, want %q", data, err, original)
-	}
-
-	want := []string{"cover-5.png", "cover-6.png"}
-	if got := batchOutputNames(t, dir); !slices.Equal(got, want) {
-		t.Errorf("batch outputs = %v, want %v", got, want)
-	}
-}
-
-func TestRunBatchStopsAtCollisionBetweenConfigurations(t *testing.T) {
+func TestRunBatchOverwritesCollidingOutputs(t *testing.T) {
 	dir := t.TempDir()
 	first := writeBatchConfig(t, dir, "cover.json", `{"width":40,"height":24,"seed":42}`)
 	second := writeBatchConfig(t, dir, "cover.conf", `{"width":80,"height":32,"seed":42}`)
@@ -195,20 +170,18 @@ func TestRunBatchStopsAtCollisionBetweenConfigurations(t *testing.T) {
 		OutputDir:   filepath.Join(dir, "results"),
 	}
 
-	err := runBatch(args, slog.New(slog.DiscardHandler))
-
-	if !errors.Is(err, fs.ErrExist) || !strings.Contains(err.Error(), strconv.Quote(second)) {
-		t.Errorf("runBatch(): %v, want a collision for %q", err, second)
+	if err := runBatch(args, slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatalf("runBatch(): %v", err)
 	}
 
-	want := []string{"cover-42.png"}
+	want := []string{"cover-42.png", "later-5.png"}
 	if got := batchOutputNames(t, args.OutputDir); !slices.Equal(got, want) {
 		t.Errorf("batch outputs = %v, want %v", got, want)
 	}
 
 	img := decodeTestPNG(t, filepath.Join(args.OutputDir, "cover-42.png"))
-	if got, want := img.Bounds().Size(), image.Pt(40, 24); got != want {
-		t.Errorf("surviving PNG size = %v, want %v from the first configuration", got, want)
+	if got, want := img.Bounds().Size(), image.Pt(80, 32); got != want {
+		t.Errorf("overwritten PNG size = %v, want %v from the second configuration", got, want)
 	}
 }
 

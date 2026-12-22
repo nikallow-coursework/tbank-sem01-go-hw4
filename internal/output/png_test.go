@@ -51,38 +51,14 @@ func TestSavePNG(t *testing.T) {
 	}
 }
 
-func TestSavePNGExistingFile(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "image.png")
-	const original = "original file contents"
-	if err := os.WriteFile(path, []byte(original), 0o600); err != nil {
-		t.Fatalf("write existing file: %v", err)
-	}
-	img := image.NewRGBA(image.Rect(0, 0, 1, 1))
-
-	err := SavePNG(path, img)
-
-	if !errors.Is(err, fs.ErrExist) {
-		t.Errorf("SavePNG() = %v, want fs.ErrExist", err)
-	}
-
-	data, err := fs.ReadFile(os.DirFS(dir), "image.png")
-	if err != nil {
-		t.Fatalf("read existing file: %v", err)
-	}
-	if string(data) != original {
-		t.Errorf("existing file contents = %q, want %q", data, original)
-	}
-}
-
 func TestSavePNGCreateError(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "missing", "image.png")
+	path := t.TempDir()
 	img := image.NewRGBA(image.Rect(0, 0, 1, 1))
 
 	err := SavePNG(path, img)
 
-	if !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("SavePNG() = %v, want fs.ErrNotExist", err)
+	if pathErr, ok := errors.AsType[*fs.PathError](err); !ok || pathErr.Path != path {
+		t.Errorf("SavePNG() = %v, want a file error for %q", err, path)
 	}
 }
 
@@ -94,9 +70,5 @@ func TestSavePNGEncodeError(t *testing.T) {
 
 	if _, ok := errors.AsType[png.FormatError](err); !ok {
 		t.Errorf("SavePNG() = %v, want png.FormatError", err)
-	}
-
-	if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("os.Stat() = %v, want fs.ErrNotExist after encoding fails", err)
 	}
 }

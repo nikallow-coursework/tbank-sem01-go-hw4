@@ -1,0 +1,26 @@
+{
+  "preset": "party",
+  "width": 1920,
+  "height": 1080,
+  "iterations": 5000000,
+  "threads": 1,
+  "seed": 5,
+  "gamma": 2.2,
+  "symmetry": 1,
+  "viewport_half_extent": 1.25,
+  "buffer_budget_bytes": 1073741824,
+  "palette": "neon",
+  "functions": [
+    {"name": "polar", "weight": 1.0},
+    {"name": "sinusoidal", "weight": 1.0},
+    {"name": "heart", "weight": 0.8},
+    {"name": "linear", "weight": 0.55}
+  ],
+  "affine_params": [
+    [0.65, -0.18, 0.35, 0.18, 0.65, 0.45],
+    [0.85, 0.22, -0.65, -0.22, 0.85, -0.25],
+    [0.6, -0.2, 0.55, 0.2, 0.6, -0.35],
+    [0.5, 0.25, 0.0, -0.25, 0.5, 0.55]
+  ],
+  "output": "result.png"
+}

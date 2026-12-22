@@ -11,33 +11,38 @@ import (
 )
 
 func TestRender(t *testing.T) {
-	cfg := validConfig()
-	wantBounds := image.Rect(0, 0, cfg.Width, cfg.Height)
-	wantBytes := cfg.Width * cfg.Height * 4
+	for _, threads := range []int{1, 2, 4, 8} {
+		t.Run(strconv.Itoa(threads), func(t *testing.T) {
+			cfg := validConfig()
+			cfg.Threads = threads
+			wantBounds := image.Rect(0, 0, cfg.Width, cfg.Height)
+			wantBytes := cfg.Width * cfg.Height * 4
 
-	img, err := Render(cfg)
+			img, err := Render(cfg)
 
-	if img == nil || err != nil {
-		t.Fatalf("Render() = (%v, %v), want an image and no error", img, err)
-	}
-	if bounds := img.Bounds(); bounds != wantBounds {
-		t.Errorf("bounds = %v, want %v", bounds, wantBounds)
-	}
-	if len(img.Pix) != wantBytes {
-		t.Fatalf("len(Pix) = %d, want %d", len(img.Pix), wantBytes)
-	}
+			if img == nil || err != nil {
+				t.Fatalf("Render() = (%v, %v), want an image and no error", img, err)
+			}
+			if bounds := img.Bounds(); bounds != wantBounds {
+				t.Errorf("bounds = %v, want %v", bounds, wantBounds)
+			}
+			if len(img.Pix) != wantBytes {
+				t.Fatalf("len(Pix) = %d, want %d", len(img.Pix), wantBytes)
+			}
 
-	var visible, chromatic bool
-	for i := 0; i < len(img.Pix); i += 4 {
-		r, g, b, a := img.Pix[i], img.Pix[i+1], img.Pix[i+2], img.Pix[i+3]
-		if a != 255 {
-			t.Errorf("pixel %d alpha = %d, want 255", i/4, a)
-		}
-		visible = visible || r != 0 || g != 0 || b != 0
-		chromatic = chromatic || r != g || g != b
-	}
-	if !visible || !chromatic {
-		t.Errorf("image has visible pixels = %t and chromatic pixels = %t, want both", visible, chromatic)
+			var visible, chromatic bool
+			for i := 0; i < len(img.Pix); i += 4 {
+				r, g, b, a := img.Pix[i], img.Pix[i+1], img.Pix[i+2], img.Pix[i+3]
+				if a != 255 {
+					t.Errorf("pixel %d alpha = %d, want 255", i/4, a)
+				}
+				visible = visible || r != 0 || g != 0 || b != 0
+				chromatic = chromatic || r != g || g != b
+			}
+			if !visible || !chromatic {
+				t.Errorf("image has visible pixels = %t and chromatic pixels = %t, want both", visible, chromatic)
+			}
+		})
 	}
 }
 
@@ -53,28 +58,31 @@ func TestRenderReproducibility(t *testing.T) {
 	}
 	cfg.Palette = []flame.RGB{{R: 1}, {G: 1}, {B: 1}}
 
-	for _, k := range []int{1, 3} {
-		t.Run("symmetry "+strconv.Itoa(k), func(t *testing.T) {
-			cfg.Symmetry = k
+	for _, threads := range []int{1, 2, 4, 8} {
+		for _, k := range []int{1, 3} {
+			t.Run("symmetry "+strconv.Itoa(k), func(t *testing.T) {
+				cfg.Threads = threads
+				cfg.Symmetry = k
 
-			var images [3]*image.RGBA
-			for i, seed := range [...]uint64{42, 43, 42} {
-				cfg.Seed = seed
+				var images [3]*image.RGBA
+				for i, seed := range [...]uint64{42, 43, 42} {
+					cfg.Seed = seed
 
-				img, err := Render(cfg)
-				if img == nil || err != nil {
-					t.Fatalf("Render() with seed %d = (%v, %v), want an image and no error", seed, img, err)
+					img, err := Render(cfg)
+					if img == nil || err != nil {
+						t.Fatalf("Render() with seed %d = (%v, %v), want an image and no error", seed, img, err)
+					}
+					images[i] = img
 				}
-				images[i] = img
-			}
 
-			if !slices.Equal(images[0].Pix, images[2].Pix) {
-				t.Error("both renders with seed 42 must produce equal pixel buffers")
-			}
-			if slices.Equal(images[0].Pix, images[1].Pix) {
-				t.Error("renders with seeds 42 and 43 produced equal pixel buffers")
-			}
-		})
+				if !slices.Equal(images[0].Pix, images[2].Pix) {
+					t.Error("both renders with seed 42 must produce equal pixel buffers")
+				}
+				if slices.Equal(images[0].Pix, images[1].Pix) {
+					t.Error("renders with seeds 42 and 43 produced equal pixel buffers")
+				}
+			})
+		}
 	}
 }
 
@@ -94,13 +102,6 @@ func TestRenderRejectsInvalidConfiguration(t *testing.T) {
 			},
 			want: "histogram buffer size overflows",
 		},
-		{
-			name: "multiple threads with one active worker",
-			change: func(c *Config) {
-				c.Threads, c.Iterations = 2, 1
-			},
-			want: "only single-threaded rendering",
-		},
 		{name: "invalid viewport extent", change: func(c *Config) { c.ViewportHalfExtent = 0 }, want: "half-extent"},
 		{name: "empty transformations", change: func(c *Config) { c.Transformations = nil }, want: "transformations"},
 		{name: "unknown variation", change: func(c *Config) { c.Transformations[0].Name = "spiral" }, want: "unknown variation"},
@@ -109,16 +110,19 @@ func TestRenderRejectsInvalidConfiguration(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			cfg := validConfig()
-			tt.change(&cfg)
+		for _, threads := range []int{1, 4} {
+			t.Run(tt.name, func(t *testing.T) {
+				cfg := validConfig()
+				cfg.Threads = threads
+				tt.change(&cfg)
 
-			img, err := Render(cfg)
+				img, err := Render(cfg)
 
-			if img != nil || err == nil || !strings.Contains(err.Error(), tt.want) {
-				t.Errorf("Render() = (%v, %v), want nil and an error containing %q", img, err, tt.want)
-			}
-		})
+				if img != nil || err == nil || !strings.Contains(err.Error(), tt.want) {
+					t.Errorf("Render() = (%v, %v), want nil and an error containing %q", img, err, tt.want)
+				}
+			})
+		}
 	}
 }
 
@@ -158,16 +162,19 @@ func TestRenderRejectsInvisibleImages(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			cfg := validConfig()
-			tt.change(&cfg)
+		for _, threads := range []int{1, 4} {
+			t.Run(tt.name, func(t *testing.T) {
+				cfg := validConfig()
+				cfg.Threads = threads
+				tt.change(&cfg)
 
-			img, err := Render(cfg)
+				img, err := Render(cfg)
 
-			if img != nil || err == nil || !strings.Contains(err.Error(), tt.want) {
-				t.Errorf("Render() = (%v, %v), want nil and an error containing %q", img, err, tt.want)
-			}
-		})
+				if img != nil || err == nil || !strings.Contains(err.Error(), tt.want) {
+					t.Errorf("Render() = (%v, %v), want nil and an error containing %q", img, err, tt.want)
+				}
+			})
+		}
 	}
 }
 
