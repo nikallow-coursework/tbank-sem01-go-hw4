@@ -14,6 +14,12 @@ func TestHistogramCellSize(t *testing.T) {
 	}
 }
 
+func TestRotationSize(t *testing.T) {
+	if got := unsafe.Sizeof(rotation{}); got != rotationBytes {
+		t.Errorf("rotation occupies %d bytes, budget counts %d", got, rotationBytes)
+	}
+}
+
 func TestCheckBuffersBudget(t *testing.T) {
 	tests := []struct {
 		name               string

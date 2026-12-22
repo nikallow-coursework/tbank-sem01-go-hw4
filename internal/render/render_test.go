@@ -2,8 +2,10 @@ package render
 
 import (
 	"image"
+	"math"
 	"moodcover/internal/flame"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -51,36 +53,96 @@ func TestRenderReproducibility(t *testing.T) {
 	}
 	cfg.Palette = []flame.RGB{{R: 1}, {G: 1}, {B: 1}}
 
-	var images [3]*image.RGBA
-	for i, seed := range [...]uint64{42, 43, 42} {
-		cfg.Seed = seed
+	for _, k := range []int{1, 3} {
+		t.Run("symmetry "+strconv.Itoa(k), func(t *testing.T) {
+			cfg.Symmetry = k
 
-		img, err := Render(cfg)
-		if img == nil || err != nil {
-			t.Fatalf("Render() with seed %d = (%v, %v), want an image and no error", seed, img, err)
-		}
-		images[i] = img
-	}
+			var images [3]*image.RGBA
+			for i, seed := range [...]uint64{42, 43, 42} {
+				cfg.Seed = seed
 
-	if !slices.Equal(images[0].Pix, images[2].Pix) {
-		t.Error("both renders with seed 42 must produce equal pixel buffers")
-	}
-	if slices.Equal(images[0].Pix, images[1].Pix) {
-		t.Error("renders with seeds 42 and 43 produced equal pixel buffers")
+				img, err := Render(cfg)
+				if img == nil || err != nil {
+					t.Fatalf("Render() with seed %d = (%v, %v), want an image and no error", seed, img, err)
+				}
+				images[i] = img
+			}
+
+			if !slices.Equal(images[0].Pix, images[2].Pix) {
+				t.Error("both renders with seed 42 must produce equal pixel buffers")
+			}
+			if slices.Equal(images[0].Pix, images[1].Pix) {
+				t.Error("renders with seeds 42 and 43 produced equal pixel buffers")
+			}
+		})
 	}
 }
 
-func TestRenderErrors(t *testing.T) {
+func TestRenderRejectsInvalidConfiguration(t *testing.T) {
 	tests := []struct {
 		name   string
 		change func(*Config)
 		want   string
 	}{
 		{name: "invalid width", change: func(c *Config) { c.Width = 0 }, want: "dimensions"},
-		{name: "unknown variation", change: func(c *Config) { c.Transformations[0].Name = "spiral" }, want: "unknown variation"},
 		{name: "insufficient budget", change: func(c *Config) { c.BufferBudgetBytes = 1 }, want: "exceeding budget"},
-		{name: "multiple threads", change: func(c *Config) { c.Threads = 2 }, want: "only single-threaded rendering"},
-		{name: "rotational symmetry", change: func(c *Config) { c.Symmetry = 2 }, want: "rotational symmetry is not supported"},
+		{
+			name: "unrepresentable histogram",
+			change: func(c *Config) {
+				c.Width, c.Height = math.MaxInt/32+1, 1
+				c.BufferBudgetBytes = math.MaxUint64
+			},
+			want: "histogram buffer size overflows",
+		},
+		{
+			name: "multiple threads with one active worker",
+			change: func(c *Config) {
+				c.Threads, c.Iterations = 2, 1
+			},
+			want: "only single-threaded rendering",
+		},
+		{name: "invalid viewport extent", change: func(c *Config) { c.ViewportHalfExtent = 0 }, want: "half-extent"},
+		{name: "empty transformations", change: func(c *Config) { c.Transformations = nil }, want: "transformations"},
+		{name: "unknown variation", change: func(c *Config) { c.Transformations[0].Name = "spiral" }, want: "unknown variation"},
+		{name: "invalid affine", change: func(c *Config) { c.Transformations[0].Affine.E = math.NaN() }, want: "affine"},
+		{name: "invalid color", change: func(c *Config) { c.Palette[1].R = 2 }, want: "palette"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := validConfig()
+			tt.change(&cfg)
+
+			img, err := Render(cfg)
+
+			if img != nil || err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("Render() = (%v, %v), want nil and an error containing %q", img, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestRenderRejectsInvalidGamma(t *testing.T) {
+	for _, gamma := range []float64{0, -1, math.NaN(), math.Inf(-1), math.Inf(1)} {
+		t.Run(strconv.FormatFloat(gamma, 'g', -1, 64), func(t *testing.T) {
+			cfg := validConfig()
+			cfg.Gamma = gamma
+
+			img, err := Render(cfg)
+
+			if img != nil || err == nil || !strings.Contains(err.Error(), "gamma") {
+				t.Errorf("Render() with gamma %g = (%v, %v), want nil and a gamma error", gamma, img, err)
+			}
+		})
+	}
+}
+
+func TestRenderRejectsInvisibleImages(t *testing.T) {
+	tests := []struct {
+		name   string
+		change func(*Config)
+		want   string
+	}{
 		{
 			name: "no hits",
 			change: func(c *Config) {
@@ -117,19 +179,34 @@ func TestRenderNonlinearTransformation(t *testing.T) {
 		Affine: flame.Affine{C: 0.5, F: 0.5},
 	}
 	cfg.Palette = []flame.RGB{{G: 1}, {G: 1}}
-	want := []byte{
-		0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255,
-		0, 0, 0, 255, 0, 0, 0, 255, 0, 255, 0, 255, 0, 0, 0, 255,
-		0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255,
-		0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255,
+	tests := []struct {
+		k          int
+		wantPixels []int
+	}{
+		{k: 1, wantPixels: []int{6}},
+		{k: 4, wantPixels: []int{5, 6, 9, 10}},
 	}
 
-	img, err := Render(cfg)
+	for _, tt := range tests {
+		t.Run("symmetry "+strconv.Itoa(tt.k), func(t *testing.T) {
+			cfg.Symmetry = tt.k
 
-	if img == nil || err != nil {
-		t.Fatalf("Render() = (%v, %v), want an image and no error", img, err)
-	}
-	if !slices.Equal(img.Pix, want) {
-		t.Errorf("Pix = %v, want %v", img.Pix, want)
+			want := make([]byte, 4*16)
+			for i := 3; i < len(want); i += 4 {
+				want[i] = 255
+			}
+			for _, pixel := range tt.wantPixels {
+				want[4*pixel+1] = 255
+			}
+
+			img, err := Render(cfg)
+
+			if img == nil || err != nil {
+				t.Fatalf("Render() = (%v, %v), want an image and no error", img, err)
+			}
+			if !slices.Equal(img.Pix, want) {
+				t.Errorf("Pix = %v, want %v", img.Pix, want)
+			}
+		})
 	}
 }

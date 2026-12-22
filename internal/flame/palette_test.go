@@ -97,6 +97,7 @@ func TestPaletteSampleInterpolatesAllComponents(t *testing.T) {
 	}
 
 	want := RGB{R: 0.41, G: 0.52, B: 0.52}
+
 	got, ok := palette.Sample(0.3)
 
 	if !ok || !got.IsValid() ||
@@ -158,6 +159,7 @@ func TestNilPalette(t *testing.T) {
 
 func TestPaletteOwnsColors(t *testing.T) {
 	colors := []RGB{{R: 1}, {B: 1}}
+	want := RGB{R: 0.5, B: 0.5}
 
 	palette, err := NewPalette(colors)
 	if err != nil {
@@ -169,7 +171,6 @@ func TestPaletteOwnsColors(t *testing.T) {
 
 	got, ok := palette.Sample(0.5)
 
-	want := RGB{R: 0.5, B: 0.5}
 	if got != want || !ok {
 		t.Errorf("Sample(0.5) after changing the source colors = (%+v, %t), want (%+v, true)", got, ok, want)
 	}

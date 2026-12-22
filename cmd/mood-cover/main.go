@@ -2,68 +2,51 @@
 package main
 
 import (
+	"errors"
+	"flag"
 	"fmt"
-	"moodcover/internal/flame"
-	"moodcover/internal/output"
-	"moodcover/internal/render"
+	"io"
+	"log/slog"
+	"moodcover/internal/cli"
 	"os"
 )
 
 func main() {
-	if err := run(); err != nil {
-		fmt.Fprintln(os.Stderr, "Error:", err)
-		os.Exit(1)
-	}
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 
-func run() error {
-	const outputPath = "result.png"
+func run(args []string, stdout, stderr io.Writer) int {
+	logger := slog.New(slog.NewTextHandler(stderr, nil))
+	var parseErr error
+	var printHelp func(io.Writer)
 
-	cfg := render.Config{
-		Width:              1920,
-		Height:             1080,
-		Iterations:         2_000_000,
-		Threads:            1,
-		Seed:               5,
-		Gamma:              2.2,
-		Symmetry:           1,
-		ViewportHalfExtent: 1.25,
-		BufferBudgetBytes:  1 << 30,
-		Transformations: []render.TransformationSpec{
-			{
-				Name:   "linear",
-				Weight: 1,
-				Affine: flame.Affine{A: 0.5, C: -0.9, E: 0.5, F: -0.5},
-			},
-			{
-				Name:   "linear",
-				Weight: 1,
-				Affine: flame.Affine{A: 0.5, C: 0.9, E: 0.5, F: -0.5},
-			},
-			{
-				Name:   "sinusoidal",
-				Weight: 1,
-				Affine: flame.Affine{A: 0.5, E: 0.5, F: 0.8},
-			},
-		},
-		Palette: []flame.RGB{
-			{R: 0.20, G: 0.05, B: 0.45},
-			{R: 0.90, G: 0.22, B: 0.42},
-			{R: 1.00, G: 0.68, B: 0.22},
-			{R: 1.00, G: 0.93, B: 0.75},
-		},
+	if len(args) > 0 && args[0] == "batch" {
+		batch, err := cli.ParseBatch(args[1:])
+		if err == nil {
+			return reportError(stderr, runBatch(batch, logger), 1)
+		}
+		parseErr, printHelp = err, cli.PrintBatchHelp
+	} else {
+		generate, err := cli.ParseGenerate(args)
+		if err == nil {
+			return reportError(stderr, runGenerate(generate, logger), 1)
+		}
+		parseErr, printHelp = err, cli.PrintGenerateHelp
 	}
 
-	img, err := render.Render(cfg)
+	if errors.Is(parseErr, flag.ErrHelp) {
+		printHelp(stdout)
+		return 0
+	}
+
+	return reportError(stderr, parseErr, 2)
+}
+
+func reportError(stderr io.Writer, err error, code int) int {
 	if err != nil {
-		return fmt.Errorf("render: %w", err)
+		_, _ = fmt.Fprintln(stderr, "Error:", err)
+		return code
 	}
 
-	if err := output.SavePNG(outputPath, img); err != nil {
-		return err
-	}
-
-	fmt.Printf("Saved %s\n", outputPath)
-
-	return nil
+	return 0
 }

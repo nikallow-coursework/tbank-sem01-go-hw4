@@ -56,32 +56,47 @@ func TestRandomState(t *testing.T) {
 	}
 }
 
-func TestRunChaos(t *testing.T) {
+func TestRunChaosAccumulatesColorHistory(t *testing.T) {
+	draws := []float64{0.25, 0.75, 0.25, 0, 0}
+	tests := []struct {
+		name     string
+		attempts int64
+		want     cell
+	}{
+		{name: "initial color", attempts: 1, want: cell{hits: 1, red: 0.625, blue: 0.375}},
+		{name: "successive colors", attempts: 2, want: cell{hits: 2, red: 1.1875, blue: 0.8125}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := validConfig()
+			cfg.Iterations = tt.attempts
+			p := requirePrepared(t, cfg)
+			rng := &sequenceRandom{values: draws[:3+tt.attempts]}
+			want := [16]cell{5: tt.want}
+
+			got := runChaos(cfg.Iterations, p, rng)
+
+			if !slices.Equal(got, want[:]) {
+				t.Errorf("runChaos() = %+v, want %+v", got, want)
+			}
+			if rng.draws != len(rng.values) {
+				t.Errorf("RNG draws = %d, want %d", rng.draws, len(rng.values))
+			}
+		})
+	}
+}
+
+func TestRunChaosHandlesUnplottablePoints(t *testing.T) {
 	tests := []struct {
 		name            string
-		attempts        int64
 		transformations []TransformationSpec
 		draws           []float64
 		index           int
 		want            cell
 	}{
 		{
-			name:     "first attempt contributes a hit",
-			attempts: 1,
-			draws:    []float64{0.25, 0.75, 0.25, 0},
-			index:    5,
-			want:     cell{hits: 1, red: 0.625, blue: 0.375},
-		},
-		{
-			name:     "color history contributes to successive hits",
-			attempts: 2,
-			draws:    []float64{0.25, 0.75, 0.25, 0, 0},
-			index:    5,
-			want:     cell{hits: 2, red: 1.1875, blue: 0.8125},
-		},
-		{
-			name:     "invalid transformation resets point and color",
-			attempts: 2,
+			name: "invalid transformation resets point and color",
 			transformations: []TransformationSpec{
 				{Name: "spherical", Weight: 1},
 				{Name: "linear", Weight: 1, Affine: flame.Affine{A: 1, E: 1}},
@@ -91,8 +106,7 @@ func TestRunChaos(t *testing.T) {
 			want:  cell{hits: 1, red: 0.25, blue: 0.75},
 		},
 		{
-			name:     "off-screen result preserves point and color",
-			attempts: 2,
+			name: "off-screen result preserves point and color",
 			transformations: []TransformationSpec{
 				{Name: "linear", Weight: 1, Affine: flame.Affine{A: 1, C: 2, E: 1}},
 				{Name: "linear", Weight: 1, Affine: flame.Affine{A: 1, C: -2, E: 1}},
@@ -102,8 +116,7 @@ func TestRunChaos(t *testing.T) {
 			want:  cell{hits: 1, red: 0.4375, blue: 0.5625},
 		},
 		{
-			name:     "all invalid attempts leave the histogram empty",
-			attempts: 2,
+			name: "all invalid attempts leave the histogram empty",
 			transformations: []TransformationSpec{
 				{Name: "spherical", Weight: 1},
 			},
@@ -114,10 +127,8 @@ func TestRunChaos(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			cfg := validConfig()
-			cfg.Iterations = tt.attempts
-			if tt.transformations != nil {
-				cfg.Transformations = tt.transformations
-			}
+			cfg.Iterations = 2
+			cfg.Transformations = tt.transformations
 			p := requirePrepared(t, cfg)
 			rng := &sequenceRandom{values: tt.draws}
 			want := make(histogram, 16)
@@ -132,5 +143,95 @@ func TestRunChaos(t *testing.T) {
 				t.Errorf("RNG draws = %d, want %d", rng.draws, len(tt.draws))
 			}
 		})
+	}
+}
+
+func TestRunChaosAccumulatesRotatedCopies(t *testing.T) {
+	tests := []struct {
+		name          string
+		width, height int
+		point         flame.Point
+		want          map[int]cell
+	}{
+		{
+			name:   "original and three copies share a color",
+			width:  4,
+			height: 4,
+			point:  flame.Point{X: 0.75, Y: 0.25},
+			want: map[int]cell{
+				1:  {hits: 1, red: 0.625, blue: 0.375},
+				7:  {hits: 1, red: 0.625, blue: 0.375},
+				8:  {hits: 1, red: 0.625, blue: 0.375},
+				14: {hits: 1, red: 0.625, blue: 0.375},
+			},
+		},
+		{
+			name:   "off-screen original has visible copies",
+			width:  4,
+			height: 2,
+			point:  flame.Point{Y: 1.5},
+			want: map[int]cell{
+				4: {hits: 1, red: 0.625, blue: 0.375},
+				7: {hits: 1, red: 0.625, blue: 0.375},
+			},
+		},
+		{
+			name:   "copies at the origin accumulate in one cell",
+			width:  4,
+			height: 4,
+			want:   map[int]cell{10: {hits: 4, red: 2.5, blue: 1.5}},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := validConfig()
+			cfg.Width, cfg.Height = tt.width, tt.height
+			cfg.Symmetry = 4
+			cfg.Iterations = 1
+			cfg.Transformations[0].Affine = flame.Affine{C: tt.point.X, F: tt.point.Y}
+			p := requirePrepared(t, cfg)
+			rng := &sequenceRandom{values: []float64{0.5, 0.5, 0.25, 0}}
+
+			want := make(histogram, tt.width*tt.height)
+			for i, c := range tt.want {
+				want[i] = c
+			}
+
+			got := runChaos(cfg.Iterations, p, rng)
+
+			if !slices.Equal(got, want) {
+				t.Errorf("runChaos() = %+v, want %+v", got, want)
+			}
+		})
+	}
+}
+
+func TestRunChaosSymmetryPreservesChain(t *testing.T) {
+	cfg := validConfig()
+	cfg.Symmetry = 2
+	cfg.Iterations = 2
+	cfg.Transformations = []TransformationSpec{
+		{Name: "linear", Weight: 1, Affine: flame.Affine{A: 1, C: 0.5, E: 1}},
+		{Name: "linear", Weight: 1, Affine: flame.Affine{A: 1, C: -0.5, E: 1}},
+	}
+	p := requirePrepared(t, cfg)
+	rng := &sequenceRandom{values: []float64{0.5625, 0.625, 0.25, 0, 0.75}}
+
+	// The second transform reverses the first, returning the chain to its initial point.
+	want := [16]cell{
+		6: {hits: 1, red: 0.4375, blue: 0.5625},
+		7: {hits: 1, red: 0.875, blue: 0.125},
+		8: {hits: 1, red: 0.875, blue: 0.125},
+		9: {hits: 1, red: 0.4375, blue: 0.5625},
+	}
+
+	got := runChaos(cfg.Iterations, p, rng)
+
+	if !slices.Equal(got, want[:]) {
+		t.Errorf("runChaos() = %+v, want %+v", got, want)
+	}
+	if rng.draws != len(rng.values) {
+		t.Errorf("RNG draws = %d, want %d", rng.draws, len(rng.values))
 	}
 }

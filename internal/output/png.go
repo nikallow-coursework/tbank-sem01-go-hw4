@@ -25,9 +25,6 @@ func SavePNG(path string, img image.Image) error {
 	if encodeErr != nil {
 		encodeErr = fmt.Errorf("encode PNG: %w", encodeErr)
 	}
-	if closeErr != nil {
-		closeErr = fmt.Errorf("close PNG: %w", closeErr)
-	}
 
 	return errors.Join(encodeErr, closeErr, os.Remove(path))
 }

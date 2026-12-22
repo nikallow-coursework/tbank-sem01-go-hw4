@@ -10,18 +10,10 @@ import (
 // normalize converts accumulated hits and RGB sums to an opaque RGBA image.
 // It uses logarithmic density and applies gamma to brightness,
 // preserving color ratios before quantization. The histogram is left unchanged.
-func normalize(h histogram, w, hgt int, gamma float64) (*image.RGBA, error) {
-	if w <= 0 || hgt <= 0 {
-		return nil, errors.New("image dimensions must be positive")
-	}
-	if w > math.MaxInt/hgt {
-		return nil, errors.New("image pixel count overflows int")
-	}
-	if pixels := w * hgt; len(h) != pixels {
+// The dimensions and gamma must have passed prepare.
+func normalize(h histogram, width, height int, gamma float64) (*image.RGBA, error) {
+	if pixels := width * height; len(h) != pixels {
 		return nil, fmt.Errorf("histogram has %d cells for %d pixels", len(h), pixels)
-	}
-	if gamma <= 0 || math.IsNaN(gamma) || math.IsInf(gamma, 0) {
-		return nil, errors.New("gamma must be finite and positive")
 	}
 
 	var maxHits uint64
@@ -32,7 +24,7 @@ func normalize(h histogram, w, hgt int, gamma float64) (*image.RGBA, error) {
 		return nil, errors.New("empty image: histogram has no hits")
 	}
 
-	img := image.NewRGBA(image.Rect(0, 0, w, hgt))
+	img := image.NewRGBA(image.Rect(0, 0, width, height))
 	maxDensity := math.Log1p(float64(maxHits))
 	inverseGamma := 1 / gamma
 	visible := false
