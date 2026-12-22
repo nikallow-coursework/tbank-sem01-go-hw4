@@ -1,5 +1,7 @@
 # Короткие команды для установки, запуска и проверки проекта.
 GO ?= go
+GOTOOLCHAIN ?= go1.26.6
+export GOTOOLCHAIN
 ARGS ?=
 BINARY ?= bin/mood-cover
 
